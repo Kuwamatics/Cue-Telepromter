@@ -92,6 +92,7 @@
   }
 
   const configP = fetch('/api/config').then((r) => r.json()).catch(() => ({ ai: false, signup: true }));
+  configP.then((c) => { window.cueConfig = c; });
   const OUTPUT = location.hash.startsWith('#output'); // second-screen window: driven by the main window, no account needed
   const meP = (async () => {
     if (OUTPUT) return null;

@@ -227,9 +227,10 @@ body{overflow:auto}
       </details>
     </details>
 
-    <details class="sec" id="cvSec" hidden>
+    <details class="sec" id="cvSec" open>
       <summary>Conversation assist</summary>
       <p class="hint" style="margin-top:0">SomaPrompt listens, notices when someone asks you a question or makes a comment, and shows a suggested response on the prompter: an opening line you can say straight away, then a few key points. Press Respond to this (or A) any time for whatever was just said.</p>
+      <p class="msg" id="cvOff" hidden style="color:var(--ink);background:color-mix(in srgb,var(--red) 10%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);border-radius:8px;padding:10px 12px;margin:0 0 10px;font-size:14px"></p>
       <div class="row"><button class="btn red" id="cvGo">Start listening</button><button class="btn" id="cvNow" title="Keyboard: A">Respond to this</button></div>
       <label class="tog"><input type="checkbox" id="cvAuto"> Answer automatically when I hear a question</label>
       <label class="tog"><input type="checkbox" id="cvCom"> Also suggest replies to comments, after a pause</label>
@@ -354,7 +355,7 @@ body{overflow:auto}
       <button class="btn recbtn" id="recBtn">Record</button>
       <button class="btn" id="camBtn" title="Show yourself behind the text">Camera</button>
       <button class="btn" id="voice" hidden title="Scroll as you speak">Follow my voice</button>
-      <button class="btn" id="cvBtn" hidden title="Listen for questions and suggest answers">Conversation</button>
+      <button class="btn" id="cvBtn" title="Listen for questions and suggest answers">Conversation</button>
       <button class="btn" id="reset">Top</button>
       <select class="secsel" id="secSel" aria-label="Jump to section" hidden></select>
       <button class="btn" id="slow" aria-label="Slower">−</button>
@@ -848,10 +849,22 @@ function cvToggle(){
   dict.start().catch(e=>{cvWant=false;cvMsg(e?.code==='not_granted'?'Microphone access was declined, so SomaPrompt cannot listen. You can still type questions.':'Could not start listening. Try again.')});
 }
 function cvExit(){if(st.cur==='__convo'&&cvPrev){st.cur=cvPrev;cvPrev=null;renderAll()}}
+function cvOffReason(){
+  const c=window.cueConfig;
+  if(!c)return 'Conversation assist needs Claude. When SomaPrompt asks for permission to use Claude, allow it, then reload.';
+  if(!c.ai)return 'Conversation assist is switched off on this site because the server has no Anthropic API key. In Render, open the service, go to Environment, add ANTHROPIC_API_KEY with your key from console.anthropic.com, save, and redeploy. Then reload this page.';
+  return 'Sign in to use conversation assist.';
+}
 function initConvo(){
-  if(!ask)return;
-  $('cvSec').hidden=false;
-  if(dict)$('cvBtn').hidden=false;else{$('cvGo').hidden=true;$('cvNow').hidden=true;$('cvLive').textContent='Listening needs Chrome or Edge here. You can still type questions below.'}
+  $('cvAuto').checked=st.set.cvAuto;$('cvCom').checked=st.set.cvCom;$('cvLen').value=st.set.cvLen;$('cvTone').value=st.set.cvTone;
+  try{$('cvBrief').value=localStorage.getItem('cue-cv-brief')||''}catch(e){}
+  if(!ask){
+    $('cvOff').hidden=false;$('cvOff').textContent=cvOffReason();
+    vid.ui();    for(const id of ['cvGo','cvNow','cvAskGo','vidLearn'])$(id).disabled=true;
+    $('cvBtn').onclick=()=>{$('cvSec').open=true;$('cvSec').scrollIntoView({block:'start',behavior:'smooth'})};
+    return;
+  }
+  if(!dict){$('cvGo').hidden=true;$('cvNow').hidden=true;$('cvLive').textContent='Listening needs Chrome or Edge here. You can still type questions below.'}
   try{cvHist=JSON.parse(localStorage.getItem('cue-cv-hist')||'[]').slice(0,30)}catch(e){cvHist=[]}
   try{$('cvBrief').value=localStorage.getItem('cue-cv-brief')||''}catch(e){}
   $('cvAuto').checked=st.set.cvAuto;$('cvCom').checked=st.set.cvCom;$('cvLen').value=st.set.cvLen;$('cvTone').value=st.set.cvTone;
