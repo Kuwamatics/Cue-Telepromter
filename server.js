@@ -401,7 +401,7 @@ async function serveStatic(req, res, url) {
   try {
     const body = await readFile(file);
     const ext = path.extname(file);
-    res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' || rel === '/sw.js' ? 'no-cache' : 'public, max-age=3600', ...SEC });
+    res.writeHead(200, { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'Cache-Control': ext === '.html' || ext === '.js' || ext === '.webmanifest' ? 'no-cache' : 'public, max-age=3600', ...SEC });
     res.end(req.method === 'HEAD' ? undefined : body);
   } catch {
     send(res, 404, 'Not found', SEC);

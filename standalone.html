@@ -847,7 +847,7 @@ function cvToggle(){
 function cvExit(){if(st.cur==='__convo'&&cvPrev){st.cur=cvPrev;cvPrev=null;renderAll()}}
 function cvOffReason(){
   const c=window.cueConfig;
-  if(!c)return 'Conversation assist needs Claude. When SomaPrompt asks for permission to use Claude, allow it, then reload.';
+  if(!c)return 'Conversation assist isn\'t available in this copy of SomaPrompt. Open your SomaPrompt website instead, for example app.kuwacue.com, where it can also learn your voice.';
   if(!c.ai)return 'Conversation assist is switched off on this site because the server has no Anthropic API key. In Render, open the service, go to Environment, add ANTHROPIC_API_KEY with your key from console.anthropic.com, save, and redeploy. Then reload this page.';
   return 'Sign in to use conversation assist.';
 }
