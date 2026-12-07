@@ -138,6 +138,7 @@ select{width:100%;font-size:16px;border:1px solid var(--line);border-radius:8px;
 #cvSec textarea{min-height:110px}
 .cvlive{font-size:14px;line-height:1.45;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px;min-height:64px;max-height:140px;overflow:auto;color:var(--mute)}
 .cvlive b{color:var(--ink);font-weight:600}
+.cvlive .me{color:var(--mute)}.cvlive .them{color:var(--ink)}.cvlive em{font-style:normal;font-size:12px;font-weight:700;border-radius:4px;padding:0 4px;margin-right:4px}.cvlive .me em{background:var(--line);color:var(--mute)}.cvlive .them em{background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--ink)}
 .cvhist{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .cvhist button{text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px 10px;cursor:pointer;min-height:44px;font-size:14px}
 .cvhist button span{display:block;color:var(--mute);font-size:13px}
@@ -232,6 +233,17 @@ body{overflow:auto}
       <div class="row"><button class="btn red" id="cvGo">Start listening</button><button class="btn" id="cvNow" title="Keyboard: A">Respond to this</button></div>
       <label class="tog"><input type="checkbox" id="cvAuto"> Answer automatically when I hear a question</label>
       <label class="tog"><input type="checkbox" id="cvCom"> Also suggest replies to comments, after a pause</label>
+      <div class="grp">Your voice</div>
+      <p class="hint" id="vidStat" style="margin-top:0"></p>
+      <div class="row"><button class="btn" id="vidLearn">Learn my voice</button><button class="btn ghost" id="vidForget" hidden>Forget my voice</button></div>
+      <div id="vidEnroll" hidden style="margin-top:8px">
+        <p style="margin:0 0 6px;font-size:15px">Read this aloud in your normal speaking voice. Any language is fine; keep talking until the bar is full.</p>
+        <p class="cvlive" style="color:var(--ink);font-size:15px">Hello, this is my normal speaking voice. I'm reading a few sentences so SomaPrompt can learn how I sound. When I'm on a call or at an event, it will know which words are mine and which come from other people, so it can help me answer their questions.</p>
+        <div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:8px 0"><i id="vidBar" style="display:block;height:100%;width:0;background:var(--red)"></i></div>
+        <div class="row"><span class="hint" id="vidProg" style="margin:0">Listening…</span><button class="btn ghost" id="vidCancel">Cancel</button></div>
+      </div>
+      <label class="tog"><input type="checkbox" id="vidOnly"> Only respond to other people, not to me</label>
+      <div class="fld" id="vidSensRow"><label for="vidSens">Sensitivity</label><select id="vidSens"><option value="0.8">Strict: only clear matches are me</option><option value="1" selected>Normal</option><option value="1.3">Relaxed: more of what I say counts as me</option></select></div>
       <div class="grp">Heard just now</div>
       <div class="cvlive" id="cvLive" aria-live="polite">Nothing yet. Press Start listening.</div>
       <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="text" id="cvAsk" placeholder="Or type a question" aria-label="Type a question"><button class="btn" id="cvAskGo">Answer</button></div>
@@ -397,7 +409,7 @@ const sample=[
  {id:'s1',scope:'me',title:'Quarterly update, opening',body:"Good morning, everyone, and thank you for joining.\n\nThis quarter we set out to do three things: ship the new onboarding, cut support wait times in half, and open our first office in Nairobi. [PAUSE]\n\nI'm glad to say we did *all three*.\n\nOnboarding went live in September. Since then, new teams reach their first finished project in two days instead of five.\n\nSupport wait times fell from eleven minutes to four. That is the work of a team that grew by only two people. [LOOK AT CAMERA]\n\nAnd last month we opened the doors in Nairobi, with fourteen colleagues who are already serving customers across East Africa.\n\nIn the next twenty minutes I'll walk you through what worked, what didn't, and where we go next. [CLICK, SLIDE 2]\n\nLet's start with the numbers."},
  {id:'s2',scope:'me',title:'Product video intro',body:"Meet SomaPrompt. [SMILE]\n\nA teleprompter that lives in your browser.\n\nPaste your script, press play, and look straight into the lens while your words roll past at exactly your pace.\n\nMirror it for glass rigs. Drive it from your phone. *No installs.*\n\n[PAUSE]\n\nJust you, your message, and the camera."}
 ];
-const defSet={cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
+const defSet={vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
 let st;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -738,14 +750,20 @@ function qExtract(t){
 }
 const cvMsg=t=>flash('cvMsg',t);
 function cvRenderLive(){
-  const last=cvLines.slice(-4).map(l=>esc(l.t)).join(' ');
+  const last=cvLines.slice(-4).map(l=>vid.has()&&l.who?`<span class="${l.who==='me'?'me':'them'}"><em>${l.who==='me'?'You':'Them'}</em>${esc(l.t)}</span>`:esc(l.t)).join(' ');
   $('cvLive').innerHTML=(last||cvPartialText)?`${last} <b>${esc(cvPartialText)}</b>`:(cvOn?'Listening…':'Nothing yet. Press Start listening.');
   $('cvLive').scrollTop=1e6;
 }
-function cvPartial(text){cvPartialText=text;cvRenderLive();if(cvTimer){clearTimeout(cvTimer);cvTimer=null;cvArm()}}
+function cvPartial(text){vid.mark();cvPartialText=text;cvRenderLive();if(cvTimer){clearTimeout(cvTimer);cvTimer=null;cvArm()}}
 function cvFinal(text){
   text=String(text||'').trim();cvPartialText='';if(!text)return;
-  cvLines.push({t:text,at:Date.now()});if(cvLines.length>60)cvLines.shift();
+  const who=vid.who();
+  cvLines.push({t:text,at:Date.now(),who});if(cvLines.length>60)cvLines.shift();
+  if(who==='me'&&vid.filtering()){
+    // You are speaking: don't treat your words as a question, and if you have started answering, hold back.
+    if(cvTimer){clearTimeout(cvTimer);cvTimer=null}
+    cvRenderLive();return;
+  }
   if(Date.now()-cvBufAt>20000)cvBuf='';
   cvBuf=(cvBuf+' '+text).trim().slice(-600);cvBufAt=Date.now();
   cvRenderLive();cvArm();
@@ -813,7 +831,7 @@ function cvRenderHist(){
   $('cvHist').innerHTML=cvHist.map((h,i)=>`<button data-i="${i}" class="${i===cvShown?'on':''}">${esc(h.q.slice(0,90))}<span>${new Date(h.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span></button>`).join('');
 }
 function cvState(state){
-  cvOn=state==='listening';if(!cvOn)cvWant=false;
+  cvOn=state==='listening';if(!cvOn){cvWant=false;if(!vid.enrolling)vid.stop()}
   $('cvGo').textContent=cvOn?'Stop listening':'Start listening';$('cvBtn').classList.toggle('on',cvOn);$('cvBtn').textContent=cvOn?'Listening for questions':'Conversation';
   $('voice').disabled=cvOn;
   if(cvOn){$('badge').hidden=false;$('badge').textContent='Listening for questions'}
@@ -825,6 +843,7 @@ function cvToggle(){
   if(cvOn||cvWant){cvWant=false;stopVoice();cvOn=false;cvState('idle');return}
   if(voiceOn){stopVoice()}
   cvWant=true;window.cueSpeechLang=st.set.vlang||'';
+  if(vid.has())vid.start().catch(()=>{});
   $('cvSec').open=true;
   dict.start().catch(e=>{cvWant=false;cvMsg(e?.code==='not_granted'?'Microphone access was declined, so SomaPrompt cannot listen. You can still type questions.':'Could not start listening. Try again.')});
 }
@@ -836,7 +855,7 @@ function initConvo(){
   try{cvHist=JSON.parse(localStorage.getItem('cue-cv-hist')||'[]').slice(0,30)}catch(e){cvHist=[]}
   try{$('cvBrief').value=localStorage.getItem('cue-cv-brief')||''}catch(e){}
   $('cvAuto').checked=st.set.cvAuto;$('cvCom').checked=st.set.cvCom;$('cvLen').value=st.set.cvLen;$('cvTone').value=st.set.cvTone;
-  cvRenderHist();
+  cvRenderHist();vid.ui();
 }
 $('cvGo').onclick=cvToggle;$('cvBtn').onclick=cvToggle;
 $('cvNow').onclick=()=>cvAnswer();
@@ -848,6 +867,122 @@ $('cvLen').onchange=e=>{st.set.cvLen=e.target.value;saveSet()};
 $('cvTone').onchange=e=>{st.set.cvTone=e.target.value;saveSet()};
 $('cvBrief').oninput=e=>{try{localStorage.setItem('cue-cv-brief',e.target.value)}catch(err){}};
 $('cvHist').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const h=cvHist[+b.dataset.i];if(!h)return;cvShown=+b.dataset.i;cvRenderHist();stop();pos=target=0;wc=0;cvAway=false;cvShow(h.q,h.a)});
+
+
+/* ---------- voice recognition: tell your voice from other people's ---------- */
+// A voice print is the average spectral shape (12 cepstral coefficients) plus typical pitch of your voiced speech.
+// It is a handful of numbers kept on this device; no audio is stored.
+const vid=(()=>{
+  let own=false,ctx=null,an=null,src=null,stream=null,timer=null,fb=null,frames=[],noise=0.004,uttStart=0,lastFinal=Date.now(),prof=null;
+  const api={enrolling:false};
+  try{prof=JSON.parse(localStorage.getItem('cue-voice')||'null')}catch(e){prof=null}
+  const NM=26,NC=12;
+  function filterbank(sr,n){
+    const mel=f=>2595*Math.log10(1+f/700),inv=m=>700*(10**(m/2595)-1),lo=mel(90),hi=mel(5000);
+    const pts=[...Array(NM+2)].map((_,i)=>Math.floor(inv(lo+(hi-lo)*i/(NM+1))/(sr/2)*n));
+    return [...Array(NM)].map((_,k)=>{const a=pts[k],b=pts[k+1],c=pts[k+2],w=[];for(let i=a;i<=c;i++)w.push([i,i<=b?(i-a)/Math.max(1,b-a):(c-i)/Math.max(1,c-b)]);return w});
+  }
+  function pitch(buf,sr){
+    const minL=Math.floor(sr/400),maxL=Math.floor(sr/70),n=buf.length;let best=0,bl=0,e0=0;
+    for(let i=0;i<n;i++)e0+=buf[i]*buf[i];if(!e0)return 0;
+    for(let l=minL;l<=maxL;l+=1){let c=0;for(let i=0;i+l<n;i+=2)c+=buf[i]*buf[i+l];c=c*2/e0;if(c>best){best=c;bl=l}}
+    return best>0.45?sr/bl:0;
+  }
+  function frame(){
+    const td=new Float32Array(an.fftSize);an.getFloatTimeDomainData(td);
+    let r=0;for(const x of td)r+=x*x;r=Math.sqrt(r/td.length);
+    // Background level: drops quickly, and only creeps up on sounds near it, never on speech.
+    noise=r<noise?noise*0.9+r*0.1:r<noise*2?noise*0.995+r*0.005:noise;
+    if(r<Math.max(0.01,noise*3)){api.level=r;return}
+    const fd=new Float32Array(an.frequencyBinCount);an.getFloatFrequencyData(fd);
+    const me=fb.map(w=>{let e=0;for(const [i,g] of w)e+=g*10**(fd[i]/10);return Math.log(e+1e-12)});
+    const c=[];for(let k=1;k<=NC;k++){let v=0;for(let j=0;j<NM;j++)v+=me[j]*Math.cos(Math.PI*k*(j+0.5)/NM);c.push(v)}
+    frames.push({t:Date.now(),c,f0:pitch(td,ctx.sampleRate)});
+    if(frames.length>1500)frames.splice(0,300);
+    api.level=r;
+  }
+  function summary(fs){
+    if(fs.length<8)return null;
+    const m=Array(NC).fill(0),sd=Array(NC).fill(0);
+    for(const f of fs)f.c.forEach((v,i)=>m[i]+=v/fs.length);
+    for(const f of fs)f.c.forEach((v,i)=>sd[i]+=(v-m[i])**2/fs.length);
+    const p=fs.map(f=>f.f0).filter(x=>x>0).sort((a,b)=>a-b);
+    return {m,sd:sd.map(Math.sqrt),f0:p.length>=4?p[p.length>>1]:0};
+  }
+  function dist(u,P){
+    let d=0;for(let i=0;i<NC;i++)d+=((u.m[i]-P.m[i])/(P.sd[i]+1e-6))**2;d=Math.sqrt(d/NC);
+    if(u.f0&&P.f0)d+=2.5*Math.abs(Math.log(u.f0/P.f0));
+    return d;
+  }
+  api.start=async()=>{
+    if(an)return;
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('no-mic');
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    ctx=new (window.AudioContext||window.webkitAudioContext)();own=true;src=ctx.createMediaStreamSource(stream);
+    api.attach(src);
+  };
+  api.attach=node=>{ // also used by tests with a synthetic voice
+    if(!ctx){ctx=node.context;own=false}
+    an=ctx.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;node.connect(an);
+    fb=filterbank(ctx.sampleRate,an.frequencyBinCount);frames=[];
+    clearInterval(timer);timer=setInterval(frame,40);
+  };
+  api.stop=()=>{clearInterval(timer);timer=null;try{src?.disconnect()}catch(e){}try{an?.disconnect()}catch(e){}stream?.getTracks().forEach(t=>t.stop());if(own){try{ctx?.close()}catch(e){}}own=false;ctx=an=src=stream=null};
+  api.has=()=>!!prof;
+  api.filtering=()=>!!prof&&!!an&&st.set.vidOnly;
+  api.mark=()=>{if(!uttStart)uttStart=Date.now()};
+  api.classify=(from,to)=>{
+    if(!prof||!an)return null;
+    const u=summary(frames.filter(f=>f.t>=from&&f.t<=to));if(!u)return null;
+    const d=dist(u,prof);api.lastD=d;
+    return d<=prof.thr*(+st.set.vidSens||1)?'me':'other';
+  };
+  api.who=()=>{const now=Date.now(),from=Math.min(uttStart||lastFinal,now-1500)-600;uttStart=0;const w=api.classify(Math.max(from,lastFinal-300),now);lastFinal=now;return w};
+  api.enroll=async(onProg)=>{
+    api.enrolling=true;
+    if(!an)await api.start();
+    frames=[];const need=220;
+    return new Promise((res,rej)=>{
+      api.cancelEnroll=()=>{clearInterval(api._ei);api.enrolling=false;if(!cvOn)api.stop();rej(new Error('cancelled'))};
+      api._ei=setInterval(()=>{
+        onProg(Math.min(1,frames.length/need),api.level||0);
+        if(frames.length<need)return;
+        clearInterval(api._ei);
+        const fs=frames.slice(),P=summary(fs);
+        // How far your own one-second stretches sit from your average sets the threshold.
+        const ds=[];for(let i=0;i+25<=fs.length;i+=12){const u=summary(fs.slice(i,i+25));if(u)ds.push(dist(u,P))}
+        ds.sort((a,b)=>a-b);P.thr=Math.max(0.6,(ds[Math.floor(ds.length*0.9)]||0.6)*1.6+0.25);P.at=Date.now();
+        prof=P;try{localStorage.setItem('cue-voice',JSON.stringify(P))}catch(e){}
+        api.enrolling=false;if(!cvOn)api.stop();res(P);
+      },100);
+    });
+  };
+  api.forget=()=>{prof=null;try{localStorage.removeItem('cue-voice')}catch(e){}};
+  api.ui=()=>{
+    const has=!!prof;
+    $('vidStat').textContent=has?`Learned on ${new Date(prof.at).toLocaleDateString()}. While listening, the transcript marks what you said as You and everyone else as Them.`:'Not learned yet. Teach SomaPrompt your voice so it can tell your words from other people\'s and only respond to them.';
+    $('vidLearn').textContent=has?'Learn again':'Learn my voice';$('vidForget').hidden=!has;
+    $('vidOnly').disabled=!has;$('vidOnly').checked=has&&st.set.vidOnly;$('vidSensRow').hidden=!has;$('vidSens').value=st.set.vidSens||'1';
+  };
+  return api;
+})();
+window.__vid=vid;
+$('vidLearn').onclick=async()=>{
+  $('vidEnroll').hidden=false;$('vidLearn').disabled=true;$('vidProg').textContent='Listening… start reading';
+  try{
+    await vid.enroll((p,l)=>{$('vidBar').style.width=Math.round(p*100)+'%';$('vidProg').textContent=p>=1?'Got it':l<0.012?'Listening… speak a little louder':'Keep reading…'});
+    $('vidProg').textContent='Learned';setTimeout(()=>{$('vidEnroll').hidden=true},900);
+    st.set.vidOnly=true;saveSet();
+    if(cvOn&&!vid.enrolling)vid.start().catch(()=>{});
+  }catch(e){
+    $('vidEnroll').hidden=true;
+    if(e.message!=='cancelled')cvMsg(e.name==='NotAllowedError'||e.name==='SecurityError'||e.message==='no-mic'?'SomaPrompt could not use the microphone to learn your voice. Allow microphone access, or open SomaPrompt on its own site.':'Could not learn your voice. Try again.');
+  }finally{$('vidLearn').disabled=false;vid.ui()}
+};
+$('vidCancel').onclick=()=>vid.cancelEnroll?.();
+$('vidForget').onclick=()=>{vid.forget();vid.ui();cvRenderLive()};
+$('vidOnly').onchange=e=>{st.set.vidOnly=e.target.checked;saveSet()};
+$('vidSens').onchange=e=>{st.set.vidSens=e.target.value;saveSet()};
 
 /* ---------- remote ---------- */
 let room=null,pr=null,rr=null,code=null,statusT=0,statusTimer=null;
