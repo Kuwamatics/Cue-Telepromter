@@ -150,6 +150,7 @@
       setConnected(false);
       for (const [r, p] of pending) { clearTimeout(p.timer); p.rej({ code: 'unavailable', message: 'Connection lost' }); pending.delete(r); }
       setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 15000);
+      fetch('/api/session', { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (!j.me) signedOut(); }).catch(() => {});
     };
   }
   const raw = (msg) => { const s = JSON.stringify(msg); ws && ws.readyState === 1 ? ws.send(s) : outbox.push(s); };
@@ -260,6 +261,13 @@
     };
   }
 
+  // The server no longer knows this browser (it restarted, or the session ended): offer to sign in again.
+  let signedOutShown = false;
+  function signedOut() {
+    if (signedOutShown) return; signedOutShown = true;
+    configP.then((config) => showAuth(config)).then((me) => { if (me) location.reload(); });
+  }
+
   /* ---------- sample (AI assistant through the server) ---------- */
   async function sample(input, opts = {}) {
     const prompt = typeof input === 'string' ? input : input.map((m) => m.content).join('\n\n');
@@ -267,6 +275,7 @@
     try {
       r = await fetch('/api/ai', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, fast: opts.modelTier === 'quick', max_tokens: opts.maxTokens }), signal: opts.signal });
     } catch (e) { if (e.name === 'AbortError') throw e; throw { code: 'upstream_error', message: 'Network error' }; }
+    if (r.status === 401) { signedOut(); throw { code: 'upstream_error', message: 'You were signed out, usually because the server restarted. Sign in again to keep going.' }; }
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw { code: r.status === 429 ? 'rate_limited' : 'upstream_error', message: j.error || 'Error' }; }
     const reader = r.body.getReader(); const dec = new TextDecoder(); let text = '';
     for (;;) {
