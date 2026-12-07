@@ -16,6 +16,8 @@ const PORT = +process.env.PORT || 8080;
 const DATA = process.env.CUE_DATA || path.join(DIR, 'data');
 const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
 const AI_MODEL = process.env.CUE_AI_MODEL || 'claude-sonnet-5-5';
+// Live conversation answers use a faster model.
+const AI_FAST_MODEL = process.env.CUE_AI_FAST_MODEL || 'claude-haiku-5-5';
 const AI_URL = (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages';
 const FORCE_SECURE = process.env.CUE_SECURE === '1';
 const ALLOW_SIGNUP = process.env.CUE_ALLOW_SIGNUP !== '0';
@@ -351,20 +353,33 @@ async function aiProxy(req, res, u) {
   const b = await readJson(req);
   const prompt = String(b.prompt || '');
   if (!prompt || prompt.length > 60000) return send(res, 400, { error: 'Prompt missing or too long.' });
+  const model = b.fast ? AI_FAST_MODEL : AI_MODEL;
+  const maxTokens = Math.max(100, Math.min(4000, +b.max_tokens || 4000));
+  // Cancel the call to Anthropic only if the browser goes away before we finish (not when the request body ends).
   const ctrl = new AbortController();
-  req.on('close', () => ctrl.abort());
+  res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
+  const headTimer = setTimeout(() => ctrl.abort(), 45000);
   let up;
   try {
     up = await fetch(AI_URL, {
       method: 'POST', signal: ctrl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: AI_MODEL, max_tokens: 4000, stream: true, messages: [{ role: 'user', content: prompt }] }),
+      body: JSON.stringify({ model, max_tokens: maxTokens, stream: true, messages: [{ role: 'user', content: prompt }] }),
     });
-  } catch { return send(res, 502, { error: 'Could not reach the AI service.' }); }
+  } catch (e) {
+    clearTimeout(headTimer);
+    console.error('AI request failed', model, e?.name || e);
+    return send(res, 504, { error: e?.name === 'AbortError' ? 'Anthropic did not answer in time. Try again.' : 'Could not reach Anthropic from the server.' });
+  }
+  clearTimeout(headTimer);
   if (!up.ok || !up.body) {
     const t = await up.text().catch(() => '');
-    console.error('AI error', up.status, t.slice(0, 300));
-    return send(res, up.status === 429 ? 429 : 502, { error: up.status === 429 ? 'rate_limited' : 'The AI service returned an error.' });
+    console.error('AI error', up.status, model, t.slice(0, 300));
+    let why = ''; try { why = JSON.parse(t)?.error?.message || ''; } catch {}
+    if (up.status === 429) return send(res, 429, { error: 'rate_limited' });
+    if (up.status === 529) return send(res, 503, { error: 'Anthropic is busy right now. Try again in a moment.' });
+    const hint = up.status === 401 ? ' Check ANTHROPIC_API_KEY in Render.' : up.status === 404 ? ` The model "${model}" is not available to this key; set CUE_AI_MODEL / CUE_AI_FAST_MODEL in Render.` : '';
+    return send(res, 502, { error: `Anthropic refused the request (HTTP ${up.status})${why ? ': ' + why.slice(0, 200) : ''}.${hint}` });
   }
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
   const dec = new TextDecoder(); let buf = '';
@@ -528,7 +543,7 @@ setInterval(() => {
 
 server.listen(PORT, () => {
   console.log(`SomaPrompt is running on http://localhost:${PORT}`);
-  console.log(`Data: ${DATA} · AI assistant: ${AI_KEY ? 'on (' + AI_MODEL + ')' : 'off (set ANTHROPIC_API_KEY)'}`);
+  console.log(`Data: ${DATA} · AI assistant: ${AI_KEY ? 'on (' + AI_MODEL + ', live answers ' + AI_FAST_MODEL + ')' : 'off (set ANTHROPIC_API_KEY)'}`);
 });
 
 const shutdown = () => { server.close(); for (const c of conns) c.ws.close(1001); try { db.close(); } catch {} process.exit(0); };

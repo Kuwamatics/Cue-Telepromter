@@ -246,7 +246,7 @@
     const prompt = typeof input === 'string' ? input : input.map((m) => m.content).join('\n\n');
     let r;
     try {
-      r = await fetch('/api/ai', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }), signal: opts.signal });
+      r = await fetch('/api/ai', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, fast: opts.modelTier === 'quick', max_tokens: opts.maxTokens }), signal: opts.signal });
     } catch (e) { if (e.name === 'AbortError') throw e; throw { code: 'upstream_error', message: 'Network error' }; }
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw { code: r.status === 429 ? 'rate_limited' : 'upstream_error', message: j.error || 'Error' }; }
     const reader = r.body.getReader(); const dec = new TextDecoder(); let text = '';

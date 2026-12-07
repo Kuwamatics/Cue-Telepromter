@@ -808,20 +808,25 @@ ${kind==='comment'?'This is a comment, not a question. Write a suggested reply t
 Format exactly: first a one-sentence opening line they can say immediately. Then 2 to 4 short points, each its own paragraph starting with "• ", separated by blank lines. Short sentences that are easy to say.
 Use the speaker's details only where they fit. Never invent facts, figures, names or experiences about the speaker; where a specific example from them would help, write a short placeholder in square brackets, like [your example]. Balanced on contested topics. No headings, no preamble, no closing remarks about the answer.`;
   cvShow((kind==='comment'?'Comment: ':'')+q,'');$('badge').hidden=false;$('badge').textContent=kind==='comment'?'Writing a suggested reply…':'Writing a suggested answer…';const shown=(kind==='comment'?'Comment: ':'')+q;
-  let text='';
+  let text='',timedOut=false;const t0=Date.now(),ctrl=cvCtrl;
+  // Show how long we've waited, and give up if nothing at all arrives within 25 seconds.
+  const tick=setInterval(()=>{if(!text){const sec=Math.round((Date.now()-t0)/1000);$('badge').textContent=(kind==='comment'?'Writing a suggested reply… ':'Writing a suggested answer… ')+sec+'s';if(sec>=25){timedOut=true;ctrl.abort()}}},500);
+  const fail=why=>{cvMsg(why);cvShow(shown,text?text+'\n\n[Answer cut short] '+why:'[No answer] '+why+'\n\nPress Respond to this (or A) to try again.');$('badge').textContent='No answer: see the prompter'};
   try{
-    const r=await ask(prompt,{signal:cvCtrl.signal,cache:false,onText:({text:tx})=>{text=tx;const n=Date.now();if(!cvAnswer.t||n-cvAnswer.t>150){cvAnswer.t=n;cvShow(shown,text)}}});
+    const r=await ask(prompt,{signal:ctrl.signal,cache:false,modelTier:'quick',maxTokens:700,onText:({text:tx})=>{text=tx;const n=Date.now();if(!cvAnswer.t||n-cvAnswer.t>150){cvAnswer.t=n;cvShow(shown,text)}}});
     text=(r.text||text).trim();
+    if(!text){fail('The assistant sent back an empty answer.');return}
     cvShow(shown,text);
     cvHist.unshift({q:shown,a:text,at:Date.now()});cvHist=cvHist.slice(0,30);cvShown=0;cvRenderHist();
     try{localStorage.setItem('cue-cv-hist',JSON.stringify(cvHist))}catch(e){}
-    $('badge').textContent=(kind==='comment'?'Reply ready':'Answer ready')+(cvOn?' · still listening':'');
+    $('badge').textContent=(kind==='comment'?'Reply ready':'Answer ready')+` in ${((Date.now()-t0)/1000).toFixed(1)}s`+(cvOn?' · still listening':'');
   }catch(e){
-    if(e?.name==='AbortError')return;
-    if(e?.code==='not_granted'){cvMsg('The answer assistant was not allowed. Turn it on to use conversation assist.')}
-    else cvMsg(e?.code==='rate_limited'?'The assistant is busy. Try again in a moment.':'Could not write an answer. Try again.');
-    if(text)cvShow(shown,text);
-  }finally{cvBusy=false;cvLastAns=Date.now();setTimeout(()=>{if(!cvOn&&!voiceOn)$('badge').hidden=true},5000)}
+    if(e?.name==='AbortError'&&!timedOut)return;
+    if(timedOut)fail('Nothing came back from the assistant within 25 seconds. Check your internet connection, then try again.');
+    else if(e?.code==='not_granted')fail('The answer assistant was not allowed here.');
+    else if(e?.code==='rate_limited')fail('The assistant is busy. Try again in a moment.');
+    else fail(e?.message&&e.message!=='Error'?e.message:'Could not write an answer. Try again.');
+  }finally{clearInterval(tick);cvBusy=false;cvLastAns=Date.now();setTimeout(()=>{if(!cvOn&&!voiceOn)$('badge').hidden=true},8000)}
 }
 function cvRenderHist(){
   $('cvHistH').hidden=!cvHist.length;
