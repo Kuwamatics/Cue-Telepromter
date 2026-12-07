@@ -60,10 +60,13 @@
         <div class="tabs" role="tablist"><button type="button" role="tab" data-m="in" aria-selected="true">Sign in</button><button type="button" role="tab" data-m="up" aria-selected="false" ${config.signup ? '' : 'hidden'}>Create account</button></div>
         <label data-up hidden>Your name<input name="name" autocomplete="name" maxlength="60"></label>
         <label>Email<input name="email" type="email" autocomplete="email" required></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+        <label data-reset hidden>Recovery code<input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></label>
+        <label><span data-pwl>Password</span><input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
         <div class="err" role="alert"></div>
         <button class="go" type="submit">Sign in</button>
-        <button class="skip" type="button">Use SomaPrompt without an account on this device</button>
+        <button class="skip forgot" type="button">Forgot your password?</button>
+        <p class="resethelp" hidden>Enter the recovery code you saved when you signed up (or made later in Account and team). No code? Ask the person who runs SomaPrompt for your team to reset your password.</p>
+        <button class="skip" type="button" data-local>Use SomaPrompt without an account on this device</button>
       </form>`;
       document.body.appendChild(el);
       const f = $('form', el); let mode = 'in';
@@ -71,22 +74,38 @@
         mode = m;
         el.querySelectorAll('[role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.m === m)));
         $('[data-up]', el).hidden = m !== 'up';
-        $('.go', el).textContent = m === 'up' ? 'Create account' : 'Sign in';
-        f.password.autocomplete = m === 'up' ? 'new-password' : 'current-password';
+        $('[data-reset]', el).hidden = m !== 'reset'; $('.resethelp', el).hidden = m !== 'reset';
+        $('.forgot', el).textContent = m === 'reset' ? 'Back to sign in' : 'Forgot your password?';
+        $('[data-pwl]', el).textContent = m === 'reset' ? 'New password' : 'Password';
+        $('.go', el).textContent = m === 'up' ? 'Create account' : m === 'reset' ? 'Reset password and sign in' : 'Sign in';
+        f.password.autocomplete = m === 'in' ? 'current-password' : 'new-password';
         $('.err', el).textContent = '';
       };
       el.querySelectorAll('[role=tab]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.m)));
+      $('.forgot', el).addEventListener('click', () => setMode(mode === 'reset' ? 'in' : 'reset'));
+      const showCode = (code) => new Promise((done) => {
+        f.innerHTML = `<h1><i aria-hidden="true"></i>Save your recovery code</h1>
+          <p>If you ever forget your password, this code lets you set a new one. It is shown only once. Write it down or save it in your password manager.</p>
+          <p style="font:800 26px/1.3 Archivo,sans-serif;letter-spacing:.06em;color:#fff;background:#151515;border:1px solid #333;border-radius:10px;padding:14px;text-align:center;user-select:all">${esc(code)}</p>
+          <button class="skip" type="button" data-copy>Copy the code</button>
+          <button class="go" type="button" data-done>I've saved it</button>`;
+        $('[data-copy]', f).onclick = (e) => navigator.clipboard?.writeText(code).then(() => { e.target.textContent = 'Copied'; }, () => {});
+        $('[data-done]', f).onclick = done;
+      });
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
         const go = $('.go', el); go.disabled = true; $('.err', el).textContent = '';
         try {
           const body = { email: f.email.value, password: f.password.value };
           if (mode === 'up') body.name = f.name.value;
-          const me = await api(mode === 'up' ? '/api/signup' : '/api/login', body);
-          lsSet('cue-local', null); el.remove(); resolve(me);
+          if (mode === 'reset') body.code = f.code.value;
+          const me = await api(mode === 'up' ? '/api/signup' : mode === 'reset' ? '/api/recovery/reset' : '/api/login', body);
+          lsSet('cue-local', null);
+          if (me.recoveryCode) await showCode(me.recoveryCode);
+          el.remove(); resolve(me);
         } catch (err) { $('.err', el).textContent = err.message; go.disabled = false; }
       });
-      $('.skip', el).addEventListener('click', () => { lsSet('cue-local', '1'); el.remove(); resolve(null); });
+      $('[data-local]', el).addEventListener('click', () => { lsSet('cue-local', '1'); el.remove(); resolve(null); });
       setTimeout(() => f.email.focus(), 50);
     });
   }
@@ -407,10 +426,20 @@
       <p class="hint">Teammates enter this code under Join a team. Making a new code stops the old one working.</p>
       <div class="grp">Join a team</div>
       <div class="row" style="flex-wrap:nowrap"><input type="text" id="cueJoin" placeholder="Invite code" aria-label="Invite code" maxlength="12" autocapitalize="characters"><button class="btn" id="cueJoinGo">Join</button></div>
+      <div class="grp">If you forget your password</div>
+      <p class="hint" style="margin-top:0">${me.hasRecovery ? 'You have a recovery code. Making a new one stops the old one working.' : 'You have no recovery code yet. Make one and keep it somewhere safe.'}</p>
+      <div class="row"><button class="btn" id="cueRec">${me.hasRecovery ? 'Make a new recovery code' : 'Make a recovery code'}</button></div>
+      <p id="cueRecOut" hidden style="font:800 20px Archivo,sans-serif;letter-spacing:.05em;user-select:all;margin:8px 0 0"></p>
+      ${me.admin ? `<div class="grp">Owner: reset someone's password</div>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="cueResetEmail" placeholder="Their email" aria-label="Email of the person to reset"><button class="btn" id="cueResetGo">Reset</button></div>
+      <p class="hint" id="cueResetOut" hidden></p>` : ''}
       <p class="msg" id="cueAcctMsg" hidden></p>
       <div class="row" style="margin-top:10px">${others.length ? '<button class="btn ghost" id="cueLeave">Leave this team</button>' : ''}<button class="btn ghost" id="cueOut">Sign out</button></div>`;
     const msg = (t) => { const m = $('#cueAcctMsg', sec); m.textContent = t; m.hidden = !t; };
     const run = (p) => p.then((nme) => { if (nme) renderAccount(sec, Object.assign(me, nme)); }).catch((e) => msg(e.message));
+    $('#cueRec', sec).onclick = () => api('/api/recovery/new', {}).then((r) => { const o = $('#cueRecOut', sec); o.hidden = false; o.textContent = r.code; me.hasRecovery = true; msg('Save this code now. It is shown only once.'); }, (e) => msg(e.message));
+    const rg = $('#cueResetGo', sec);
+    if (rg) rg.onclick = () => { const v = $('#cueResetEmail', sec).value.trim(); if (!v) return; api('/api/admin/reset', { email: v }).then((r) => { const o = $('#cueResetOut', sec); o.hidden = false; o.textContent = `Temporary password for ${r.name} (${r.email}): ${r.password}. They have been signed out everywhere. Give them this password and ask them to make a recovery code after signing in.`; }, (e) => msg(e.message)); };
     $('#cueRename', sec).onclick = () => run(api('/api/team/rename', { name: $('#cueTeamName', sec).value }));
     $('#cueNewCode', sec).onclick = () => run(api('/api/team/new-code', {}));
     $('#cueCopyCode', sec).onclick = (e) => { navigator.clipboard?.writeText(me.team.code).then(() => { e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); }, () => {}); };

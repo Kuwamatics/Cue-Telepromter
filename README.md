@@ -72,7 +72,14 @@ Keep `/data` on a persistent volume. That is where the database lives.
 | `ANTHROPIC_BASE_URL` | Send assistant calls through a gateway | `https://api.anthropic.com` |
 | `CUE_ALLOW_SIGNUP` | `0` stops new sign-ups | `1` |
 | `CUE_SECURE` | `1` always marks the session cookie Secure | `0` |
+| `CUE_ADMINS` | Emails (comma-separated) of owners who can reset anyone's password from the app | none |
+| `CUE_AI_FAST_MODEL` | Model for live conversation answers | `claude-haiku-5-5` |
 | `CUE_TAKES_QUOTA_GB` | Takes storage per person, in GB | `20` |
+
+## Forgotten passwords
+
+- **Recovery code:** everyone gets a one-time recovery code when they sign up, and can make a new one in **Account and team**. On the sign-in screen, **Forgot your password?** takes the email, the code and a new password. Each code works once.
+- **Owner reset:** add your email to `CUE_ADMINS` in Render. Your Account panel then has **Owner: reset someone's password**, which gives you a temporary password for them and signs them out everywhere.
 
 ## Owner tools
 

@@ -180,6 +180,23 @@ test('owner tool resets a password and signs the person out', async () => {
   assert.equal((await C.call('/api/login', { email: 'brian@example.com', password: 'brand new pass' })).status, 200);
 });
 
+test('recovery codes and owner resets', async () => {
+  const D = client();
+  const su = await D.call('/api/signup', { name: 'Dee Kamau', email: 'dee@example.com', password: 'first password' });
+  assert.match(su.body.recoveryCode, /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
+  assert.equal(su.body.hasRecovery, true);
+  const E = client();
+  assert.equal((await E.call('/api/recovery/reset', { email: 'dee@example.com', code: 'AAAA-BBBB-CCCC-DDDD', password: 'second password' })).status, 401);
+  assert.equal((await E.call('/api/recovery/reset', { email: 'dee@example.com', code: su.body.recoveryCode.toLowerCase(), password: 'short' })).status, 400);
+  const ok = await E.call('/api/recovery/reset', { email: 'dee@example.com', code: su.body.recoveryCode.toLowerCase().replace(/-/g, ' '), password: 'second password' });
+  assert.equal(ok.status, 200); assert.equal(ok.body.hasRecovery, false, 'the code is used up');
+  assert.equal((await D.call('/api/me')).status, 401, 'old sessions are signed out');
+  assert.equal((await E.call('/api/recovery/reset', { email: 'dee@example.com', code: su.body.recoveryCode, password: 'third password' })).status, 401, 'a code works only once');
+  const fresh = await E.call('/api/recovery/new', {});
+  assert.match(fresh.body.code, /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/);
+  assert.equal((await E.call('/api/admin/reset', { email: 'brian@example.com' })).status, 403, 'only owners can reset others');
+});
+
 test('sign out ends the session', async () => {
   await A.call('/api/logout', {});
   assert.equal((await A.call('/api/me')).status, 401);

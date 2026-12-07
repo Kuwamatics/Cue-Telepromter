@@ -21,6 +21,8 @@ const AI_FAST_MODEL = process.env.CUE_AI_FAST_MODEL || 'claude-haiku-5-5';
 const AI_URL = (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages';
 const FORCE_SECURE = process.env.CUE_SECURE === '1';
 const ALLOW_SIGNUP = process.env.CUE_ALLOW_SIGNUP !== '0';
+// People who may reset anyone's password from the app (comma-separated emails).
+const ADMINS = new Set((process.env.CUE_ADMINS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 const SESSION_DAYS = 30;
 const MAX_DOC = 256 * 1024;
 const MAX_DOCS_PER_COLL = 2000;
@@ -42,6 +44,7 @@ CREATE INDEX IF NOT EXISTS takes_owner ON takes(owner);
 CREATE INDEX IF NOT EXISTS takes_ws ON takes(workspace, shared);
 `);
 // Older databases: add the captions columns if they are missing.
+if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'recovery')) db.exec('ALTER TABLE users ADD COLUMN recovery TEXT');
 for (const col of ['vtt', 'srt']) { if (!db.prepare('PRAGMA table_info(takes)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE takes ADD COLUMN ${col} TEXT`); }
 const TAKES_DIR = path.join(DATA, 'takes');
 fs.mkdirSync(TAKES_DIR, { recursive: true });
@@ -62,6 +65,9 @@ const q = {
   insertSession: db.prepare('INSERT INTO sessions(token,user,expires) VALUES(?,?,?)'),
   sessionUser: db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user WHERE s.token = ? AND s.expires > ?'),
   deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+  endSessions: db.prepare('DELETE FROM sessions WHERE user = ?'),
+  setPass: db.prepare('UPDATE users SET pass = ? WHERE id = ?'),
+  setRecovery: db.prepare('UPDATE users SET recovery = ? WHERE id = ?'),
   purgeSessions: db.prepare('DELETE FROM sessions WHERE expires <= ?'),
   docs: db.prepare('SELECT id, data FROM docs WHERE coll = ? ORDER BY id'),
   docExists: db.prepare('SELECT 1 FROM docs WHERE coll = ? AND id = ?'),
@@ -143,7 +149,13 @@ async function readJson(req, limit = 1 << 20) {
 }
 function me(u) {
   const ws = q.wsById.get(u.workspace);
-  return { id: u.id, name: u.name, email: u.email, team: { id: ws.id, name: ws.name, code: ws.code, members: q.members.all(ws.id).map((m) => ({ id: m.id, name: m.name })) } };
+  return { id: u.id, name: u.name, email: u.email, admin: ADMINS.has(u.email), hasRecovery: !!u.recovery, team: { id: ws.id, name: ws.name, code: ws.code, members: q.members.all(ws.id).map((m) => ({ id: m.id, name: m.name })) } };
+}
+// One-time recovery code, shown once and stored hashed like a password.
+function newRecovery(userId) {
+  const raw = Array.from(crypto.randomBytes(16), (b) => CODE_ALPHA[b % CODE_ALPHA.length]).join('');
+  q.setRecovery.run(hashPass(raw), userId);
+  return raw.match(/.{4}/g).join('-');
 }
 function newWorkspace(name) {
   const id = rid(9);
@@ -176,8 +188,9 @@ async function api(req, res, url) {
     const wsId = newWorkspace(`${name.split(' ')[0]}'s team`);
     const id = rid(12);
     q.insertUser.run(id, email, name, hashPass(pw), wsId, Date.now());
+    const recoveryCode = newRecovery(id);
     startSession(req, res, id);
-    return send(res, 200, me(q.userById.get(id)));
+    return send(res, 200, { ...me(q.userById.get(id)), recoveryCode });
   }
 
   if (p === '/api/login' && req.method === 'POST') {
@@ -188,6 +201,20 @@ async function api(req, res, url) {
     if (!u || !checkPass(String(b.password || ''), u.pass)) return send(res, 401, { error: 'That email and password don’t match.' });
     startSession(req, res, u.id);
     return send(res, 200, me(u));
+  }
+
+  if (p === '/api/recovery/reset' && req.method === 'POST') {
+    const b = await readJson(req);
+    const email = String(b.email || '').trim().toLowerCase();
+    if (!allow('recover:' + clientIp(req), 10, 3600e3) || !allow('recover:' + email, 5, 3600e3)) return send(res, 429, { error: 'Too many attempts. Wait an hour and try again, or ask your SomaPrompt owner to reset your password.' });
+    const pw = String(b.password || '');
+    if (pw.length < 8 || pw.length > 200) return send(res, 400, { error: 'Use a new password of at least 8 characters.' });
+    const u = q.userByEmail.get(email);
+    const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!u || !u.recovery || !checkPass(code, u.recovery)) return send(res, 401, { error: 'That email and recovery code don’t match. Check the code, or ask your SomaPrompt owner to reset your password.' });
+    q.setPass.run(hashPass(pw), u.id); q.setRecovery.run(null, u.id); q.endSessions.run(u.id);
+    startSession(req, res, u.id);
+    return send(res, 200, me(q.userById.get(u.id)));
   }
 
   if (p === '/api/logout' && req.method === 'POST') {
@@ -202,6 +229,22 @@ async function api(req, res, url) {
   if (!u) return send(res, 401, { error: 'Sign in first.' });
 
   if (p === '/api/me' && req.method === 'GET') return send(res, 200, me(u));
+
+  if (p === '/api/recovery/new' && req.method === 'POST') {
+    if (!allow('recnew:' + u.id, 10, 3600e3)) return send(res, 429, { error: 'Too many new codes. Try again later.' });
+    return send(res, 200, { code: newRecovery(u.id) });
+  }
+
+  if (p === '/api/admin/reset' && req.method === 'POST') {
+    if (!ADMINS.has(u.email)) return send(res, 403, { error: 'Only SomaPrompt owners can reset other people\'s passwords.' });
+    const b = await readJson(req);
+    const t = q.userByEmail.get(String(b.email || '').trim().toLowerCase());
+    if (!t) return send(res, 404, { error: 'No account has that email.' });
+    const temp = crypto.randomBytes(9).toString('base64url');
+    q.setPass.run(hashPass(temp), t.id); q.endSessions.run(t.id);
+    console.log(`Password reset for ${t.email} by ${u.email}`);
+    return send(res, 200, { name: t.name, email: t.email, password: temp });
+  }
 
   if (p === '/api/team/join' && req.method === 'POST') {
     if (!allow('join:' + u.id, 20, 3600e3)) return send(res, 429, { error: 'Too many attempts. Try again later.' });
