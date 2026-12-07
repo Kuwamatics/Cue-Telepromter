@@ -135,6 +135,13 @@ select{width:100%;font-size:16px;border:1px solid var(--line);border-radius:8px;
 .take a.btn{text-decoration:none;color:inherit;min-height:38px;font-size:14px}
 .full .side{display:none}.full .app{grid-template-columns:1fr}
 .omode .side,.omode .bar,.omode .cam,.omode .recb,.omode .badge{display:none!important}.omode .app{grid-template-columns:1fr}.omode .stage{height:100%}.omode .glass{cursor:default}
+#cvSec textarea{min-height:110px}
+.cvlive{font-size:14px;line-height:1.45;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px;min-height:64px;max-height:140px;overflow:auto;color:var(--mute)}
+.cvlive b{color:var(--ink);font-weight:600}
+.cvhist{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.cvhist button{text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px 10px;cursor:pointer;min-height:44px;font-size:14px}
+.cvhist button span{display:block;color:var(--mute);font-size:13px}
+.cvhist button.on{border-color:var(--red)}
 details.more{margin:8px 0 2px}details.more summary{cursor:pointer;font-size:14px;font-weight:600;min-height:40px;display:flex;align-items:center}
 details.more summary::before{content:"";width:0;height:0;border:5px solid transparent;border-left:7px solid currentColor;margin-right:8px;flex:none;transition:transform .15s}details.more[open] summary::before{transform:rotate(90deg) translateX(2px)}
 .outs .btn.on{border-color:var(--red);color:var(--red)}
@@ -217,6 +224,25 @@ body{overflow:auto}
         <label class="tog"><input type="checkbox" id="ofy"> Flip the extended monitor vertically</label>
         <p class="hint">Using one monitor split to both glass panels? Open just the left glass.</p>
       </details>
+    </details>
+
+    <details class="sec" id="cvSec" hidden>
+      <summary>Conversation assist</summary>
+      <p class="hint" style="margin-top:0">SomaPrompt listens, notices when someone asks you a question or makes a comment, and shows a suggested response on the prompter: an opening line you can say straight away, then a few key points. Press Respond to this (or A) any time for whatever was just said.</p>
+      <div class="row"><button class="btn red" id="cvGo">Start listening</button><button class="btn" id="cvNow" title="Keyboard: A">Respond to this</button></div>
+      <label class="tog"><input type="checkbox" id="cvAuto"> Answer automatically when I hear a question</label>
+      <label class="tog"><input type="checkbox" id="cvCom"> Also suggest replies to comments, after a pause</label>
+      <div class="grp">Heard just now</div>
+      <div class="cvlive" id="cvLive" aria-live="polite">Nothing yet. Press Start listening.</div>
+      <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="text" id="cvAsk" placeholder="Or type a question" aria-label="Type a question"><button class="btn" id="cvAskGo">Answer</button></div>
+      <p class="msg" id="cvMsg" hidden></p>
+      <div class="fld"><label for="cvLen">Length</label><select id="cvLen"><option value="short">Short, about 20 seconds</option><option value="medium">Medium, about 45 seconds</option><option value="long">Long, about 90 seconds</option></select></div>
+      <div class="fld"><label for="cvTone">Tone</label><select id="cvTone"><option value="conversational">Conversational</option><option value="professional">Professional</option><option value="simple">Simple and clear</option></select></div>
+      <div class="grp">About you and your key messages</div>
+      <textarea id="cvBrief" aria-label="About you and your key messages" placeholder="Who you are, what you do, and the points you want to get across. Answers draw on this and never invent facts about you."></textarea>
+      <p class="hint">SomaPrompt hears what your microphone hears. On a video call, use speakers rather than headphones so it can hear the other person. Saved on this device only.</p>
+      <div class="grp" id="cvHistH" hidden>Questions so far</div>
+      <div class="cvhist" id="cvHist"></div>
     </details>
 
     <details class="sec" id="aiSec" open hidden>
@@ -316,6 +342,7 @@ body{overflow:auto}
       <button class="btn recbtn" id="recBtn">Record</button>
       <button class="btn" id="camBtn" title="Show yourself behind the text">Camera</button>
       <button class="btn" id="voice" hidden title="Scroll as you speak">Follow my voice</button>
+      <button class="btn" id="cvBtn" hidden title="Listen for questions and suggest answers">Conversation</button>
       <button class="btn" id="reset">Top</button>
       <select class="secsel" id="secSel" aria-label="Jump to section" hidden></select>
       <button class="btn" id="slow" aria-label="Slower">−</button>
@@ -370,7 +397,7 @@ const sample=[
  {id:'s1',scope:'me',title:'Quarterly update, opening',body:"Good morning, everyone, and thank you for joining.\n\nThis quarter we set out to do three things: ship the new onboarding, cut support wait times in half, and open our first office in Nairobi. [PAUSE]\n\nI'm glad to say we did *all three*.\n\nOnboarding went live in September. Since then, new teams reach their first finished project in two days instead of five.\n\nSupport wait times fell from eleven minutes to four. That is the work of a team that grew by only two people. [LOOK AT CAMERA]\n\nAnd last month we opened the doors in Nairobi, with fourteen colleagues who are already serving customers across East Africa.\n\nIn the next twenty minutes I'll walk you through what worked, what didn't, and where we go next. [CLICK, SLIDE 2]\n\nLet's start with the numbers."},
  {id:'s2',scope:'me',title:'Product video intro',body:"Meet SomaPrompt. [SMILE]\n\nA teleprompter that lives in your browser.\n\nPaste your script, press play, and look straight into the lens while your words roll past at exactly your pace.\n\nMirror it for glass rigs. Drive it from your phone. *No installs.*\n\n[PAUSE]\n\nJust you, your message, and the camera."}
 ];
-const defSet={vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
+const defSet={cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
 let st;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -397,7 +424,7 @@ function itemHtml(s){
 }
 function renderLib(){
   const sort=a=>a.sort((x,y)=>(y.updated||0)-(x.updated||0));
-  const me=sort(st.scripts.filter(s=>s.scope!=='team')),team=sort(st.scripts.filter(s=>s.scope==='team'));
+  const me=sort(st.scripts.filter(s=>s.scope==='me')),team=sort(st.scripts.filter(s=>s.scope==='team'));
   $('libMe').innerHTML=me.length?me.map(itemHtml).join(''):'<div class="empty">No scripts yet.</div>';
   $('teamWrap').hidden=!cloud;
   $('libTeam').innerHTML=team.length?team.map(itemHtml).join(''):'<div class="empty">Nothing shared yet. Open one of your scripts and choose Share with team.</div>';
@@ -471,7 +498,17 @@ function renderCtl(){
 let gH=0,tH=0,gY=0;
 function layout(){
   // Never closer to the top than one line: the line being read rises by one line as you read it, and must stay fully on screen.
-  const g=$('glass');gH=g.clientHeight;gY=Math.max(gH*st.set.guide/100,st.set.size*(st.set.lh||1.35)+8);
+  const g=$('glass');gH=g.clientHeight;
+  const t0=$('text'),fit=cur()?.scope==='tmp';
+  if(fit){
+    // A conversation answer: start at the top and shrink the text until the whole answer fits on screen.
+    t0.style.paddingTop=t0.style.paddingBottom='0px';let lo=20,hi=st.set.size;const avail=gH*0.9-16;
+    for(let i=0;i<8;i++){const mid=(lo+hi)/2;t0.style.fontSize=mid+'px';if(t0.scrollHeight<=avail)lo=mid;else hi=mid}
+    t0.style.fontSize=Math.floor(lo)+'px';gY=Math.max(10,gH*0.04);
+  }else{
+    t0.style.fontSize=st.set.size+'px';
+    gY=Math.max(gH*st.set.guide/100,st.set.size*(st.set.lh||1.35)+8);
+  }
   if($('stage').classList.contains('camtop')){const c=$('cam');gY=Math.max(gY,c.offsetTop+c.offsetHeight+24)}
   $('guide').style.top=gY+'px';
   document.querySelector('.fade.t').style.height=Math.max(0,Math.min(gH*0.22,gY-gH*0.06))+'px';
@@ -542,7 +579,7 @@ function act(a){({toggle,prev:()=>jumpPara(-1),next:()=>jumpPara(1),slower:()=>s
 
 /* ---------- saving ---------- */
 const saveSet=()=>lsSet('cue-set',st.set);
-const saveLocal=()=>{if(!cloud)lsSet('cue-scripts',{scripts:st.scripts.filter(s=>s.scope!=='team'),cur:st.cur});else lsSet('cue-cur',st.cur)};
+const saveLocal=()=>{const c=cur()?.scope==='tmp'?(cvPrev||st.cur):st.cur;if(!cloud)lsSet('cue-scripts',{scripts:st.scripts.filter(s=>s.scope==='me'),cur:c});else lsSet('cue-cur',c)};
 const refFor=s=>s.scope==='team'?db.collection('team').doc(s.id):db.collection('data/users/'+uid).doc(s.id);
 function queue(id,fn){const p=(chains[id]||Promise.resolve()).then(fn,fn);chains[id]=p.catch(()=>{});return p}
 function writeErr(e,s){
@@ -551,6 +588,7 @@ function writeErr(e,s){
   else setSync('Not saved, retrying on next edit');
 }
 function persist(s,now){
+  if(s.scope==='tmp')return;
   s.updated=Date.now();
   if(!cloud){saveLocal();return}
   dirty.add(s.id);clearTimeout(timers[s.id]);setSync('Saving…');
@@ -631,7 +669,7 @@ setInterval(()=>{
 },400);
 function stopVoice(){if(dict)dict.stop().catch(()=>{})}
 function toggleVoice(){
-  if(!dict)return;
+  if(!dict||cvOn||cvWant)return;
   if(voiceOn){stopVoice();return}
   stop();heard='';lastMatch=Date.now();lastHeard=0;offScript=false;window.cueSpeechLang=st.set.vlang||'';
   const near=W.findIndex(w=>w.el&&w.el.offsetTop>=pos+gY-10);wi=near>0?near-1:-1;target=pos;
@@ -641,9 +679,10 @@ async function initVoice(){
   try{dict=await window.claude?.use?.('dictation')}catch(e){}
   if(!dict)return;
   $('voice').hidden=false;
-  dict.onPartial(({text})=>{lastHeard=Date.now();match(heard+' '+text)});
-  dict.onFinal(({text})=>{lastHeard=Date.now();heard=(heard+' '+text).slice(-400);match(heard)});
+  dict.onPartial(({text})=>{if(cvOn)return cvPartial(text);lastHeard=Date.now();match(heard+' '+text)});
+  dict.onFinal(({text})=>{if(cvOn)return cvFinal(text);lastHeard=Date.now();heard=(heard+' '+text).slice(-400);match(heard)});
   dict.onState(({state})=>{
+    if(cvWant||cvOn){cvState(state);return}
     voiceOn=state==='listening';$('voice').classList.toggle('on',voiceOn);$('voice').textContent=voiceOn?'Listening…':'Follow my voice';
     $('badge').hidden=!voiceOn;$('badge').textContent='Voice follow is on';setLive();if(voiceOn)loop();
   });
@@ -676,6 +715,139 @@ async function assist(kind,extra){
   }finally{document.querySelectorAll('#aiChips .btn,#aiGo').forEach(b=>b.disabled=false)}
 }
 async function initAI(){try{ask=await window.claude?.use?.('sample')}catch(e){}if(ask)$('aiSec').hidden=false}
+
+
+/* ---------- conversation assist ---------- */
+// Listens through the same microphone service as voice follow, spots questions, and shows a suggested answer on the prompter.
+let cvAway=false,cvOn=false,cvWant=false,cvPrev=null,cvLines=[],cvBuf='',cvBufAt=0,cvPartialText='',cvTimer=null,cvCtrl=null,cvBusy=false,cvLastAns=0,cvHist=[],cvShown=-1;
+const CV_WORDS={short:55,medium:115,long:220};
+const CV_TONE={conversational:'warm and conversational, like talking to a person',professional:'confident and professional',simple:'simple and clear, short sentences, no jargon'};
+const Q_START=/^(?:(?:so|and|okay|ok|well|now|but|right|sawa|basi|na)[, ]+)*(?:what|how|why|when|where|who|whom|whose|which|is|are|was|were|do|does|did|can|could|would|will|should|shall|have|has|tell me|talk about|explain|describe|walk (?:me|us) through|share|give (?:me|us)|any thoughts|nini|vipi|kwa nini|lini|wapi|nani|gani|je|unaweza|ungeweza|eleza|tueleze|niambie|naomba)\b/i;
+const Q_ANY=/\?\s*$|\b(what do you think|what's your (?:view|take|opinion)|your (?:thoughts|view|opinion) on|how do you see|how would you|do you think|can you (?:explain|tell)|i'd like to know|i would like to know|unafikiri|maoni yako)\b/i;
+const looksLikeQ=t=>{t=t.trim();return t.split(/\s+/).length>=3&&(Q_ANY.test(t)||Q_START.test(t))};
+// Speech recognition rarely adds punctuation, so find where the question starts inside what was heard.
+const Q_OPEN=/\b(?:what|how|why|when|where|who|which|tell me|talk (?:to us )?about|explain|describe|walk (?:me|us) through|can you|could you|would you|do you|are you|have you|is there|what's|nini|vipi|kwa nini|je|eleza|tueleze|niambie|unaweza)\b/gi;
+function qExtract(t){
+  t=t.trim();const words=t.split(/\s+/);const tail=words.slice(-45).join(' ');
+  const sents=tail.split(/(?<=[.?!])\s+/);const lastQ=[...sents].reverse().find(x=>/\?\s*$/.test(x));
+  if(lastQ&&lastQ.split(/\s+/).length>=3)return lastQ.trim();
+  Q_OPEN.lastIndex=0;const m=Q_OPEN.exec(tail);
+  if(!m)return tail;
+  let start=m.index;const pre=tail.slice(0,start).match(/\b(?:so|and|okay|ok|well|now|but)\s+$/i);if(pre)start-=pre[0].length;
+  return tail.slice(start).trim();
+}
+const cvMsg=t=>flash('cvMsg',t);
+function cvRenderLive(){
+  const last=cvLines.slice(-4).map(l=>esc(l.t)).join(' ');
+  $('cvLive').innerHTML=(last||cvPartialText)?`${last} <b>${esc(cvPartialText)}</b>`:(cvOn?'Listening…':'Nothing yet. Press Start listening.');
+  $('cvLive').scrollTop=1e6;
+}
+function cvPartial(text){cvPartialText=text;cvRenderLive();if(cvTimer){clearTimeout(cvTimer);cvTimer=null;cvArm()}}
+function cvFinal(text){
+  text=String(text||'').trim();cvPartialText='';if(!text)return;
+  cvLines.push({t:text,at:Date.now()});if(cvLines.length>60)cvLines.shift();
+  if(Date.now()-cvBufAt>20000)cvBuf='';
+  cvBuf=(cvBuf+' '+text).trim().slice(-600);cvBufAt=Date.now();
+  cvRenderLive();cvArm();
+}
+function cvArm(){
+  // Wait for a short pause after a question before answering, so we don't cut the asker off.
+  clearTimeout(cvTimer);cvTimer=null;
+  if(!(st.set.cvAuto||st.set.cvCom)||cvBusy||Date.now()-cvLastAns<6000)return;
+  if(!st.set.cvAuto&&!st.set.cvCom)return;
+  const tail=qExtract(cvBuf);
+  if(looksLikeQ(tail)||Q_ANY.test(cvBuf)){cvTimer=setTimeout(()=>{cvTimer=null;if(!cvBusy)cvAnswer(qExtract(cvBuf),'question')},1400);return}
+  if(st.set.cvCom&&cvBuf.split(/\s+/).length>=12)cvTimer=setTimeout(()=>{cvTimer=null;if(!cvBusy)cvAnswer(cvBuf.split(/\s+/).slice(-60).join(' '),'comment')},2600);
+}
+function cvContext(){return cvLines.map(l=>l.t).join(' ').slice(-1800)}
+function cvShow(q,a){
+  let t=st.scripts.find(x=>x.id==='__convo');
+  if(!t){t={id:'__convo',scope:'tmp',title:'Live conversation',body:''};st.scripts.push(t)}
+  t.body=`# ${q.replace(/\s+/g,' ').slice(0,160)}\n\n${a||'Thinking of an answer…'}`;
+  if(cvAway)return;
+  if(st.cur!=='__convo'){cvPrev=st.cur;st.cur='__convo';renderLib();renderEditor()}
+  else{const ed=document.activeElement===$('body');if(!ed)$('body').value=t.body}
+  renderText();
+}
+async function cvAnswer(q,kind){
+  if(!ask){cvMsg('The answer assistant is not available here.');return}
+  if(!q){const heard=cvBuf||cvLines.slice(-2).map(l=>l.t).join(' ');q=looksLikeQ(qExtract(heard))||Q_ANY.test(heard)?qExtract(heard):heard.split(/\s+/).slice(-60).join(' ')}
+  q=String(q||'').trim();
+  kind=kind||(looksLikeQ(q)||/\?\s*$/.test(q)?'question':'comment');
+  if(!q){cvMsg('Nothing heard yet. Ask a question or type one.');return}
+  cvMsg('');cvAway=false;cvCtrl?.abort();cvCtrl=new AbortController();cvBusy=true;clearTimeout(cvTimer);cvTimer=null;
+  cvBuf='';stop();pos=target=0;wc=0;elapsed=0;
+  const brief=($('cvBrief').value||'').trim();
+  const lang=$('vlang').selectedOptions[0]?.textContent||'';
+  const prompt=`You help a speaker answer questions live, in a conversation. They glance at your words on a teleprompter while speaking, so write only what they can say out loud.
+
+About the speaker and their key messages:
+${brief||'(not given)'}
+
+Conversation so far, most recent last (speakers are not labelled, and recognition may contain small errors):
+"""${cvContext()||'(nothing yet)'}"""
+
+${kind==='comment'?'The comment to respond to now':'The question to answer now'}: "${q}"
+
+${kind==='comment'?'This is a comment, not a question. Write a suggested reply that first acknowledges the point fairly in your own words, then gives the speaker\'s view (agreeing, adding to it, or politely seeing it differently, with reasons), and, if it fits, ends with one short follow-up question they could ask back. Aim for':'Write a suggested answer of'} about ${CV_WORDS[st.set.cvLen]||115} words, in the first person, ${CV_TONE[st.set.cvTone]||CV_TONE.conversational}, ${/^(\s*|Same as this device)$/.test(lang)?'in the language the question was asked in':'in '+lang}.
+Format exactly: first a one-sentence opening line they can say immediately. Then 2 to 4 short points, each its own paragraph starting with "• ", separated by blank lines. Short sentences that are easy to say.
+Use the speaker's details only where they fit. Never invent facts, figures, names or experiences about the speaker; where a specific example from them would help, write a short placeholder in square brackets, like [your example]. Balanced on contested topics. No headings, no preamble, no closing remarks about the answer.`;
+  cvShow((kind==='comment'?'Comment: ':'')+q,'');$('badge').hidden=false;$('badge').textContent=kind==='comment'?'Writing a suggested reply…':'Writing a suggested answer…';const shown=(kind==='comment'?'Comment: ':'')+q;
+  let text='';
+  try{
+    const r=await ask(prompt,{signal:cvCtrl.signal,cache:false,onText:({text:tx})=>{text=tx;const n=Date.now();if(!cvAnswer.t||n-cvAnswer.t>150){cvAnswer.t=n;cvShow(shown,text)}}});
+    text=(r.text||text).trim();
+    cvShow(shown,text);
+    cvHist.unshift({q:shown,a:text,at:Date.now()});cvHist=cvHist.slice(0,30);cvShown=0;cvRenderHist();
+    try{localStorage.setItem('cue-cv-hist',JSON.stringify(cvHist))}catch(e){}
+    $('badge').textContent=(kind==='comment'?'Reply ready':'Answer ready')+(cvOn?' · still listening':'');
+  }catch(e){
+    if(e?.name==='AbortError')return;
+    if(e?.code==='not_granted'){cvMsg('The answer assistant was not allowed. Turn it on to use conversation assist.')}
+    else cvMsg(e?.code==='rate_limited'?'The assistant is busy. Try again in a moment.':'Could not write an answer. Try again.');
+    if(text)cvShow(shown,text);
+  }finally{cvBusy=false;cvLastAns=Date.now();setTimeout(()=>{if(!cvOn&&!voiceOn)$('badge').hidden=true},5000)}
+}
+function cvRenderHist(){
+  $('cvHistH').hidden=!cvHist.length;
+  $('cvHist').innerHTML=cvHist.map((h,i)=>`<button data-i="${i}" class="${i===cvShown?'on':''}">${esc(h.q.slice(0,90))}<span>${new Date(h.at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span></button>`).join('');
+}
+function cvState(state){
+  cvOn=state==='listening';if(!cvOn)cvWant=false;
+  $('cvGo').textContent=cvOn?'Stop listening':'Start listening';$('cvBtn').classList.toggle('on',cvOn);$('cvBtn').textContent=cvOn?'Listening for questions':'Conversation';
+  $('voice').disabled=cvOn;
+  if(cvOn){$('badge').hidden=false;$('badge').textContent='Listening for questions'}
+  else if(!cvBusy)$('badge').hidden=true;
+  setLive();cvRenderLive();
+}
+function cvToggle(){
+  if(!dict){cvMsg('Listening needs Chrome or Edge.');return}
+  if(cvOn||cvWant){cvWant=false;stopVoice();cvOn=false;cvState('idle');return}
+  if(voiceOn){stopVoice()}
+  cvWant=true;window.cueSpeechLang=st.set.vlang||'';
+  $('cvSec').open=true;
+  dict.start().catch(e=>{cvWant=false;cvMsg(e?.code==='not_granted'?'Microphone access was declined, so SomaPrompt cannot listen. You can still type questions.':'Could not start listening. Try again.')});
+}
+function cvExit(){if(st.cur==='__convo'&&cvPrev){st.cur=cvPrev;cvPrev=null;renderAll()}}
+function initConvo(){
+  if(!ask)return;
+  $('cvSec').hidden=false;
+  if(dict)$('cvBtn').hidden=false;else{$('cvGo').hidden=true;$('cvNow').hidden=true;$('cvLive').textContent='Listening needs Chrome or Edge here. You can still type questions below.'}
+  try{cvHist=JSON.parse(localStorage.getItem('cue-cv-hist')||'[]').slice(0,30)}catch(e){cvHist=[]}
+  try{$('cvBrief').value=localStorage.getItem('cue-cv-brief')||''}catch(e){}
+  $('cvAuto').checked=st.set.cvAuto;$('cvCom').checked=st.set.cvCom;$('cvLen').value=st.set.cvLen;$('cvTone').value=st.set.cvTone;
+  cvRenderHist();
+}
+$('cvGo').onclick=cvToggle;$('cvBtn').onclick=cvToggle;
+$('cvNow').onclick=()=>cvAnswer();
+$('cvAskGo').onclick=()=>{const v=$('cvAsk').value.trim();if(v){$('cvAsk').value='';cvAnswer(v)}};
+$('cvAsk').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('cvAskGo').click()}});
+$('cvAuto').onchange=e=>{st.set.cvAuto=e.target.checked;saveSet();if(!st.set.cvAuto){clearTimeout(cvTimer);cvTimer=null}};
+$('cvCom').onchange=e=>{st.set.cvCom=e.target.checked;saveSet()};
+$('cvLen').onchange=e=>{st.set.cvLen=e.target.value;saveSet()};
+$('cvTone').onchange=e=>{st.set.cvTone=e.target.value;saveSet()};
+$('cvBrief').oninput=e=>{try{localStorage.setItem('cue-cv-brief',e.target.value)}catch(err){}};
+$('cvHist').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const h=cvHist[+b.dataset.i];if(!h)return;cvShown=+b.dataset.i;cvRenderHist();stop();pos=target=0;wc=0;cvAway=false;cvShow(h.q,h.a)});
 
 /* ---------- remote ---------- */
 let room=null,pr=null,rr=null,code=null,statusT=0,statusTimer=null;
@@ -941,7 +1113,7 @@ function outSetFor(r){
   x.cam='off';return x;
 }
 function postTo(w,m){try{w.postMessage({cue:1,...m},TARGET)}catch(e){}}
-function outScript(){if(!st)return;let gone=false;for(const r in outWins){const w=outWins[r];if(w.closed){gone=true;continue}postTo(w,{t:'script',role:r,title:cur()?.title||'',body:cur()?.body||'',set:outSetFor(r)})}if(gone)refreshOuts()}
+function outScript(){if(!st)return;let gone=false;for(const r in outWins){const w=outWins[r];if(w.closed){gone=true;continue}postTo(w,{t:'script',role:r,fit:cur()?.scope==='tmp',title:cur()?.title||'',body:cur()?.body||'',set:outSetFor(r)})}if(gone)refreshOuts()}
 function outPos(){const m={t:'pos',wc,live:playing||voiceOn||!!cdTimer,count:$('count').classList.contains('on')?$('count').textContent:''};for(const r in outWins)if(!outWins[r].closed)postTo(outWins[r],m)}
 const toMain=m=>{try{window.opener?.postMessage({cue:1,...m},TARGET)}catch(e){}};
 function popupBlocked(n){$('badge').hidden=false;$('badge').textContent=n>1?`The browser blocked ${n} windows. Allow pop-ups for this site, or open them one at a time with the buttons.`:'Allow pop-ups for this site to open another screen';setTimeout(()=>{if(!voiceOn)$('badge').hidden=true},6000)}
@@ -979,7 +1151,7 @@ window.addEventListener('message',e=>{
   }
   if(e.source!==window.opener)return;
   if(d.t==='script'&&d.set&&typeof d.body==='string'){
-    st.scripts=[{id:'out',scope:'me',title:String(d.title),body:d.body}];st.cur='out';
+    st.scripts=[{id:'out',scope:d.fit?'tmp':'me',title:String(d.title),body:d.body}];st.cur='out';
     st.set={...defSet,...d.set};document.title=`${ROLES[OUTROLE].name} · ${d.title||'Script'} · SomaPrompt`;
     renderCtl();renderText();
   }else if(d.t==='pos'){
@@ -999,7 +1171,7 @@ function startOutput(){
 }
 
 /* ---------- events ---------- */
-const pickScript=id=>{st.cur=id;stop();stopVoice();pos=target=0;wc=0;elapsed=0;renderAll();saveLocal();sendStatus()};
+const pickScript=id=>{if(id!=='__convo'){cvPrev=null;cvAway=true}st.cur=id;stop();stopVoice();pos=target=0;wc=0;elapsed=0;renderAll();saveLocal();sendStatus()};
 const lib=e=>{const b=e.target.closest('.pick');if(b)pickScript(b.dataset.id)};
 $('libMe').addEventListener('click',lib);$('libTeam').addEventListener('click',lib);
 $('newS').onclick=()=>{const s={id:newId(),scope:'me',title:'New script',body:'',updated:Date.now()};st.scripts.push(s);pickScript(s.id);persist(s,true);$('body').focus()};
@@ -1082,6 +1254,7 @@ document.addEventListener('keydown',e=>{
   else if(k==='-'||k==='_')setSize(st.set.size-4);
   else if(k==='Home'){e.preventDefault();toTop()}
   else if(k==='v'||k==='V')toggleVoice();
+  else if(k==='a'||k==='A'){if(cvOn)cvAnswer()}
   else if(k==='r'||k==='R')toggleRec();
   else if(k==='c'||k==='C')cycleCam();
   else if(k==='m'||k==='M')$('mir').click();
@@ -1106,7 +1279,7 @@ function boot(data){
   if(OUT){startOutput();return}
   route();extStatus();
   window.claude?.hot?.snapshot?.(()=>st);
-  initCloud();initVoice();initAI();initRoom();
+  initCloud();Promise.all([initVoice(),initAI()]).then(initConvo);initRoom();
 }
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??null);
 }
