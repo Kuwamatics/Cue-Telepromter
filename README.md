@@ -134,3 +134,7 @@ This starts a throwaway server and checks sign-up and sign-in, live sync, privac
 - The device keeps a copy of each take in browser memory unless you choose **Save straight to a file while recording**. Turn that on for takes longer than about 20 minutes at 4K.
 - Your reverse proxy must accept upload requests of up to 16 MB (nginx: `client_max_body_size 16m;`).
 - Voice follow uses the browser's own speech recognition. In Chrome that service runs on Google's servers.
+
+## Knowledge
+
+Each person can teach SomaPrompt about their organisation in the **Knowledge** panel: add a website (it reads up to 25 pages of the same site), paste notes, or import Word, text, Markdown or CSV files. When Conversation assist answers a question, or the AI writer drafts a script, SomaPrompt looks up the most relevant passages and answers from them. Knowledge is private to each account. **Refresh** reads a website again after it changes. The server only reads public web addresses.
