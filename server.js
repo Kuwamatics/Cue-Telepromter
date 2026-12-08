@@ -27,6 +27,9 @@ function keyShape(k) {
 const AI_MODEL = process.env.CUE_AI_MODEL || 'claude-sonnet-5-5';
 // Live conversation answers use a faster model.
 const AI_FAST_MODEL = process.env.CUE_AI_FAST_MODEL || 'claude-haiku-5-5';
+// Deep answers: a stronger model that may think first and search the web for current facts.
+const AI_DEEP_MODEL = process.env.CUE_AI_DEEP_MODEL || AI_MODEL;
+const AI_WEB = process.env.CUE_AI_WEB !== '0';
 const AI_URL = (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '') + '/v1/messages';
 const FORCE_SECURE = process.env.CUE_SECURE === '1';
 const ALLOW_SIGNUP = process.env.CUE_ALLOW_SIGNUP !== '0';
@@ -415,11 +418,12 @@ async function aiProxy(req, res, u) {
   if (!AI_KEY) return send(res, 503, { error: 'The script assistant is not set up on this server.' });
   const b = await readJson(req);
   // Live answers and translations are many small requests; full script edits are fewer and larger.
-  if (!allow((b.fast ? 'aif:' : 'ai:') + u.id, b.fast ? 600 : 60, 3600e3)) return send(res, 429, { error: 'rate_limited' });
+  if (!allow((b.fast ? 'aif:' : b.deep ? 'aid:' : 'ai:') + u.id, b.fast ? 600 : b.deep ? 200 : 60, 3600e3)) return send(res, 429, { error: 'rate_limited' });
   const prompt = String(b.prompt || '');
   if (!prompt || prompt.length > 60000) return send(res, 400, { error: 'Prompt missing or too long.' });
-  const model = b.fast ? AI_FAST_MODEL : AI_MODEL;
-  const maxTokens = Math.max(100, Math.min(4000, +b.max_tokens || 4000));
+  const model = b.deep ? AI_DEEP_MODEL : b.fast ? AI_FAST_MODEL : AI_MODEL;
+  const maxTokens = Math.max(100, Math.min(b.deep ? 16000 : 4000, +b.max_tokens || 4000));
+  let think = !!b.deep, web = !!b.deep && !!b.web && AI_WEB;
   // Cancel the call to Anthropic only if the browser goes away before we finish (not when the request body ends).
   const ctrl = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
@@ -427,13 +431,16 @@ async function aiProxy(req, res, u) {
   // One attempt: stream text to the browser as it arrives. Headers are only sent once the first
   // words arrive, so if nothing comes back we can still answer with a clear error instead.
   async function attempt(tokens) {
+    const extra = {};
+    if (think) { extra.thinking = { type: 'enabled', budget_tokens: 3000 }; tokens = Math.max(tokens, 7000); }
+    if (web) extra.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }];
     let up;
-    const headTimer = setTimeout(() => ctrl.abort(), 45000);
+    const headTimer = setTimeout(() => ctrl.abort(), b.deep ? 90000 : 45000);
     try {
       up = await fetch(AI_URL, {
         method: 'POST', signal: ctrl.signal,
         headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify({ model, max_tokens: tokens, stream: true, messages: [{ role: 'user', content: prompt }] }),
+        body: JSON.stringify({ model, max_tokens: tokens, stream: true, messages: [{ role: 'user', content: prompt }], ...extra }),
       });
     } catch (e) {
       clearTimeout(headTimer);
@@ -445,6 +452,8 @@ async function aiProxy(req, res, u) {
       const t = await up.text().catch(() => '');
       console.error('AI error', up.status, model, t.slice(0, 300));
       let why = ''; try { why = JSON.parse(t)?.error?.message || ''; } catch {}
+      // Thinking or web search not available for this model or account: tell the caller to try without it.
+      if (up.status === 400 && (think || web) && /thinking|budget|tool|web_search|search/i.test(why || t)) return { retryPlain: /thinking|budget/i.test(why || t) ? 'think' : 'web' };
       if (up.status === 429) return { fail: [429, 'rate_limited'] };
       if (up.status === 529) return { fail: [503, 'Anthropic is busy right now. Try again in a moment.'] };
       const hint = up.status === 401 ? ' Check ANTHROPIC_API_KEY in Render.' : up.status === 404 ? ` The model "${model}" is not available to this key; set CUE_AI_MODEL / CUE_AI_FAST_MODEL in Render.` : '';
@@ -474,8 +483,9 @@ async function aiProxy(req, res, u) {
     return { empty: true, stop, err, kinds };
   }
   let r = await attempt(maxTokens);
+  for (let i = 0; i < 2 && r.retryPlain; i++) { if (r.retryPlain === 'think') think = false; else web = false; console.error('AI: retrying without', r.retryPlain); r = await attempt(maxTokens); }
   // Nothing written because the model used its room on other output first: try once more with more room.
-  if (r.empty && !r.err && r.stop !== 'refusal') r = await attempt(4000);
+  if (r.empty && !r.err && r.stop !== 'refusal') r = await attempt(b.deep ? 12000 : 4000);
   if (r.gone || sent) { res.end(); return; }
   if (r.fail) return send(res, r.fail[0], { error: r.fail[1] });
   const why = r.err ? `Anthropic stopped with an error: ${String(r.err).slice(0, 160)}. Try again in a moment.`
