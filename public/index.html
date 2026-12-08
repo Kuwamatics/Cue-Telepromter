@@ -49,6 +49,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .kni .btn{min-height:32px;padding:4px 10px;font-size:13px}
 .knhits{display:flex;flex-direction:column;gap:6px;margin-top:6px}.knhits div{font-size:13px;border-left:3px solid var(--red);padding:2px 0 2px 8px;white-space:pre-wrap;max-height:9em;overflow:auto}.knhits small{display:block;color:var(--mute)}
 .tog>input{flex:none}
+.text .sech.src~p{font-size:.42em;line-height:1.35;opacity:.75;margin-bottom:.4em}
 .tip{display:none}.tips .tip{display:block}.tips .tip[hidden]{display:none}
 .brand{display:flex;align-items:center;gap:10px;padding:18px 18px 10px}
 .brand h1{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.05}
@@ -560,7 +561,7 @@ function renderText(){
   };
   const html=paras.map(p=>{
     const h=/^#{1,3}[ \t]+(.+)$/.exec(p);
-    if(h){SECS.push({title:h[1].trim(),w:n});return `<h3 class="sech" data-s="${SECS.length-1}">${esc(h[1].trim())}</h3>`}
+    if(h){SECS.push({title:h[1].trim(),w:n});return `<h3 class="sech${/^sources$/i.test(h[1].trim())?' src':''}" data-s="${SECS.length-1}">${esc(h[1].trim())}</h3>`}
     let first=null;
     const lines=p.split('\n').map(line=>{
       const sm=SPK_RE.exec(line);
