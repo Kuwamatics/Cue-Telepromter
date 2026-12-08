@@ -44,6 +44,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .knlist{display:flex;flex-direction:column;gap:6px}
 .kni{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .kni .t{flex:1;min-width:0}.kni b{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}.kni small{display:block;color:var(--mute);font-size:12.5px;overflow-wrap:anywhere}
+.kni select{min-height:32px;font-size:13px;padding:2px 6px;max-width:9.5em;margin-top:4px}
 .kni .btn{min-height:32px;padding:4px 10px;font-size:13px}
 .knhits{display:flex;flex-direction:column;gap:6px;margin-top:6px}.knhits div{font-size:13px;border-left:3px solid var(--red);padding:2px 0 2px 8px;white-space:pre-wrap;max-height:9em;overflow:auto}.knhits small{display:block;color:var(--mute)}
 .tip{display:none}.tips .tip{display:block}.tips .tip[hidden]{display:none}
@@ -255,6 +256,7 @@ body{overflow:auto}
       <summary>Conversation assist</summary>
       <p class="hint tip" style="margin-top:0">SomaPrompt listens, notices when someone asks you a question or makes a comment, and shows a suggested response on the prompter: an opening line you can say straight away, then a few key points. Press Respond to this (or A) any time for whatever was just said.</p>
       <p class="msg" id="cvOff" hidden style="color:var(--ink);background:color-mix(in srgb,var(--red) 10%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);border-radius:8px;padding:10px 12px;margin:0 0 10px;font-size:14px"></p>
+      <div class="fld" id="cvTopicRow" hidden><label for="cvTopic">Topic</label><select id="cvTopic"></select></div>
       <div class="row"><button class="btn red" id="cvGo">Start listening</button><button class="btn" id="cvNow" title="Keyboard: A">Respond to this</button></div>
       <label class="tog"><input type="checkbox" id="cvAuto"> Answer automatically when I hear a question</label>
       <label class="tog"><input type="checkbox" id="cvCom"> Also suggest replies to comments, after a pause</label>
@@ -291,6 +293,14 @@ body{overflow:auto}
       <p class="hint tip" style="margin-top:0">Teach SomaPrompt about your organisation. When it answers questions in Conversation assist, or writes with the AI writer, it looks up the most relevant parts of what you add here and answers from them.</p>
       <p class="msg" id="knOff" hidden></p>
       <div id="knOn">
+        <div class="grp">Topic or organisation</div>
+        <div class="row" style="flex-wrap:nowrap"><select id="knTopic" aria-label="Topic or organisation"></select><button class="btn" id="knTopicNew" style="white-space:nowrap">New topic</button></div>
+        <p class="hint tip">Make one topic per company or subject, like Ponya Care and Kuwamatics. Pick one and SomaPrompt answers only from that topic, plus anything under General.</p>
+        <div id="knTopicBox" hidden style="margin-top:8px">
+          <input type="text" id="knTopicName" aria-label="Topic name">
+          <textarea id="knTopicBrief" style="margin-top:8px;min-height:90px" aria-label="About this organisation and how to answer" placeholder="About this organisation and how to answer: your role there, what it offers, the tone to use, and anything to always or never say."></textarea>
+          <div class="row" style="margin-top:6px"><span class="hint" id="knTopicSaved" style="margin:0;flex:1"></span><button class="btn ghost" id="knTopicDel">Delete topic</button></div>
+        </div>
         <div class="grp">Add a website</div>
         <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="url" id="knUrl" placeholder="https://ponyacarehealth.com" aria-label="Website address" autocomplete="off"><button class="btn red" id="knWeb">Add</button></div>
         <label class="tog"><input type="checkbox" id="knCrawl" checked> Also read the other pages on this site (up to 25)</label>
@@ -300,7 +310,7 @@ body{overflow:auto}
         <div class="row" style="margin-top:8px"><button class="btn" id="knSave">Save notes</button><label class="btn ghost" for="knFile">Import a file</label><input type="file" id="knFile" accept=".txt,.md,.csv,.docx,text/plain,text/markdown,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden></div>
         <p class="hint tip">Files: Word (.docx), text, Markdown or CSV. Save a PDF as text or Word first.</p>
         <p class="msg" id="knMsg" hidden aria-live="polite"></p>
-        <div class="grp">What SomaPrompt knows <span id="knTotal" style="margin-left:auto"></span></div>
+        <div class="grp"><span id="knListH">What SomaPrompt knows</span> <span id="knTotal" style="margin-left:auto"></span></div>
         <div id="knList" class="knlist"></div>
         <label class="tog"><input type="checkbox" id="knUse"> Use this knowledge when answering and writing</label>
         <div class="grp">Try it</div>
@@ -464,7 +474,7 @@ const sample=[
  {id:'s1',scope:'me',title:'Quarterly update, opening',body:"Good morning, everyone, and thank you for joining.\n\nThis quarter we set out to do three things: ship the new onboarding, cut support wait times in half, and open our first office in Nairobi. [PAUSE]\n\nI'm glad to say we did *all three*.\n\nOnboarding went live in September. Since then, new teams reach their first finished project in two days instead of five.\n\nSupport wait times fell from eleven minutes to four. That is the work of a team that grew by only two people. [LOOK AT CAMERA]\n\nAnd last month we opened the doors in Nairobi, with fourteen colleagues who are already serving customers across East Africa.\n\nIn the next twenty minutes I'll walk you through what worked, what didn't, and where we go next. [CLICK, SLIDE 2]\n\nLet's start with the numbers."},
  {id:'s2',scope:'me',title:'Product video intro',body:"Meet SomaPrompt. [SMILE]\n\nA teleprompter that lives in your browser.\n\nPaste your script, press play, and look straight into the lens while your words roll past at exactly your pace.\n\nMirror it for glass rigs. Drive it from your phone. *No installs.*\n\n[PAUSE]\n\nJust you, your message, and the camera."}
 ];
-const defSet={knUse:true,cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
+const defSet={topic:'',knUse:true,cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
 let st;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -768,8 +778,8 @@ async function assist(kind,extra){
   aiCtrl?.abort();aiCtrl=new AbortController();
   const body=cur()?.body.trim()||'';
   const task=kind?TASKS[kind]:(body?'Change the script as the user asks: '+extra:'Write a new script on this brief: '+extra+'. Aim for about 90 seconds read aloud.');
-  const ref=await kn.lookup((extra||'')+' '+body.slice(0,1500));
-  const prompt=`You edit teleprompter scripts that a presenter reads aloud on camera.\nTask: ${task}${ref?`\nReference material the presenter has provided (their websites, documents and notes). Use it for facts, names, figures and contacts; never invent any that are not in it or in the script:\n<<<\n${ref}\n>>>`:''}\nFormat: paragraphs of one to three sentences separated by a blank line; delivery cues in square brackets like [PAUSE]; stressed words in *single stars*; no headings, lists, markdown or commentary.\nReturn only the finished script.${body?`\n\nScript:\n"""\n${body}\n"""`:''}`;
+  const {ref,org}=await kn.lookup((extra||'')+' '+body.slice(0,1500));
+  const prompt=`You edit teleprompter scripts that a presenter reads aloud on camera.\nTask: ${task}${org?`\nThe script is for ${org.name}.${org.brief?' About it and how to speak for it: '+org.brief:''}`:''}${ref?`\nReference material the presenter has provided (their websites, documents and notes). Use it for facts, names, figures and contacts; never invent any that are not in it or in the script:\n<<<\n${ref}\n>>>`:''}\nFormat: paragraphs of one to three sentences separated by a blank line; delivery cues in square brackets like [PAUSE]; stressed words in *single stars*; no headings, lists, markdown or commentary.\nReturn only the finished script.${body?`\n\nScript:\n"""\n${body}\n"""`:''}`;
   aiText='';$('aiOut').hidden=false;$('aiOut').textContent='Thinking…';$('aiAct').hidden=true;flash('aiMsg','');
   document.querySelectorAll('#aiChips .btn,#aiGo').forEach(b=>b.disabled=true);
   try{
@@ -785,20 +795,35 @@ async function assist(kind,extra){
 /* ---------- knowledge: websites, notes and files the answers draw on ---------- */
 const kn=(()=>{
   const SRV=/^https?:$/.test(location.protocol)&&!/(^|\.)claude\.ai$/.test(location.hostname);
-  let items=[],ready=false;
+  let items=[],topics=[],ready=false,briefT=0;
+  const curT=()=>topics.some(t=>t.id===st.set.topic)?st.set.topic:'';
+  const tName=id=>topics.find(t=>t.id===id)?.name||'General';
   const call=async(p,body,method)=>{
     const r=await fetch(p,{method:method||(body?'POST':'GET'),headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||('HTTP '+r.status)),{status:r.status});return j};
   const n=v=>v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?Math.round(v/1e3)+'k':String(v);
   const msg=t=>flash('knMsg',t);
+  function renderTopics(){
+    const t=curT(),cnt=id=>items.filter(i=>i.topic===id).length;
+    const opts=(all)=>`<option value="">${all?'All topics':'General (used for every topic)'}</option>`+topics.map(x=>`<option value="${x.id}">${esc(x.name)}${all?'':` (${cnt(x.id)})`}</option>`).join('');
+    $('knTopic').innerHTML=opts(false);$('knTopic').value=t;
+    $('cvTopic').innerHTML=opts(true);$('cvTopic').value=t;$('cvTopicRow').hidden=!topics.length;
+    const tp=topics.find(x=>x.id===t);$('knTopicBox').hidden=!tp;
+    if(tp){if(document.activeElement!==$('knTopicName'))$('knTopicName').value=tp.name;if(document.activeElement!==$('knTopicBrief'))$('knTopicBrief').value=tp.brief||''}
+    $('knListH').textContent=tp?`In ${tp.name}`:'General';
+  }
+  function setTopic(id){st.set.topic=id||'';saveSet();$('knTopicSaved').textContent='';render()}
   function render(){
-    const total=items.reduce((a,i)=>a+i.chars,0);
-    $('knTotal').textContent=items.length?`${items.length} source${items.length>1?'s':''} · ${n(total)} characters`:'';
-    $('knList').innerHTML=items.length?items.map(i=>`<div class="kni" data-id="${i.id}"><div class="t"><b>${esc(i.title)}</b><small>${i.kind==='web'?esc(i.source.replace(/^https?:\/\//,'').replace(/\/$/,''))+' · '+i.pages+' page'+(i.pages>1?'s':''):i.kind==='file'?'File':'Notes'} · ${n(i.chars)} characters · ${new Date(i.updated).toLocaleDateString()}</small></div>${i.kind==='web'?'<button class="btn ghost" data-a="ref" title="Read the website again for any changes">Refresh</button>':''}<button class="btn ghost" data-a="del" aria-label="Delete ${esc(i.title)}">Delete</button></div>`).join(''):'<p class="hint" style="margin:0">Nothing yet. Add your website, or paste some notes.</p>';
+    renderTopics();
+    const t=curT(),shown=items.filter(i=>i.topic===t);
+    const total=shown.reduce((a,i)=>a+i.chars,0);
+    $('knTotal').textContent=shown.length?`${shown.length} source${shown.length>1?'s':''} · ${n(total)} characters`:'';
+    const mv=i=>topics.length?`<select data-a="mv" aria-label="Move ${esc(i.title)} to another topic"><option value="">General</option>${topics.map(x=>`<option value="${x.id}"${x.id===i.topic?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'';
+    $('knList').innerHTML=shown.length?shown.map(i=>`<div class="kni" data-id="${i.id}"><div class="t"><b>${esc(i.title)}</b><small>${i.kind==='web'?esc(i.source.replace(/^https?:\/\//,'').replace(/\/$/,''))+' · '+i.pages+' page'+(i.pages>1?'s':''):i.kind==='file'?'File':'Notes'} · ${n(i.chars)} characters · ${new Date(i.updated).toLocaleDateString()}</small>${mv(i)}</div>${i.kind==='web'?'<button class="btn ghost" data-a="ref" title="Read the website again for any changes">Refresh</button>':''}<button class="btn ghost" data-a="del" aria-label="Delete ${esc(i.title)}">Delete</button></div>`).join(''):`<p class="hint" style="margin:0">Nothing ${t?'in '+esc(tName(t))+' ':''}yet. Add a website, or paste some notes.</p>`;
   }
   function off(t){$('knOff').hidden=false;$('knOff').textContent=t;$('knOn').hidden=true;ready=false}
   async function load(){
-    try{if(!(await call('/api/session')).me)throw Object.assign(new Error('signed out'),{status:401});const j=await call('/api/knowledge');items=j.items;ready=true;$('knOff').hidden=true;$('knOn').hidden=false;render()}
+    try{if(!(await call('/api/session')).me)throw Object.assign(new Error('signed out'),{status:401});const j=await call('/api/knowledge');items=j.items;topics=j.topics||[];ready=true;$('knOff').hidden=true;$('knOn').hidden=false;render()}
     catch(e){off(e.status===401?'Sign in to teach SomaPrompt. What you add is kept with your account.':'Could not load your knowledge. '+e.message)}
   }
   const hold=(id,on,label)=>{const b=$(id);if(on){b.dataset.t=b.textContent;b.textContent=label;b.disabled=true}else{b.textContent=b.dataset.t||b.textContent;b.disabled=false}};
@@ -806,19 +831,21 @@ const kn=(()=>{
     let url=$('knUrl').value.trim();if(!url){$('knUrl').focus();return}
     const crawl=$('knCrawl').checked;
     hold('knWeb',true,'Reading…');msg(crawl?`Reading ${url.replace(/^https?:\/\//,'')} and its pages. This can take up to a minute.`:`Reading ${url.replace(/^https?:\/\//,'')}…`);
-    try{const r=await call('/api/knowledge/web',{url,crawl});items.unshift(r);render();$('knUrl').value='';
-      msg(`Added “${r.title}”: ${r.pages} page${r.pages>1?'s':''}, ${n(r.chars)} characters.${r.failed?` ${r.failed} page${r.failed>1?'s':''} could not be read.`:''}`)}
+    try{const r=await call('/api/knowledge/web',{url,crawl,topic:curT()});items.unshift(r);render();$('knUrl').value='';
+      msg(`Added “${r.title}”${curT()?' to '+tName(curT()):''}: ${r.pages} page${r.pages>1?'s':''}, ${n(r.chars)} characters.${r.failed?` ${r.failed} page${r.failed>1?'s':''} could not be read.`:''}`)}
     catch(e){msg(e.message)}finally{hold('knWeb',false)}
   }
-  async function addText(title,text,kind){const r=await call('/api/knowledge/text',{title,text,kind});items.unshift(r);render();return r}
+  async function addText(title,text,kind){const r=await call('/api/knowledge/text',{title,text,kind,topic:curT()});items.unshift(r);render();return r}
   async function lookup(text){
     if(SRV&&!ready&&st.set.knUse!==false)await load();
-    if(!SRV||!ready||!st.set.knUse||!items.length)return '';
+    if(!SRV||!ready||!st.set.knUse)return {ref:'',org:null};
+    const t=curT(),org=topics.find(x=>x.id===t)||null;
+    if(!items.some(i=>!i.topic||i.topic===t||!t))return {ref:'',org};
     try{
-      const r=await Promise.race([call('/api/knowledge/search',{q:String(text||'').slice(0,4000)}),new Promise(res=>setTimeout(()=>res(null),3000))]);
-      if(!r?.passages?.length)return '';
-      return r.passages.map((p,i)=>`[${i+1}] ${p.source}${p.title&&p.title!==p.source?' – '+p.title:''}${p.url?' ('+p.url+')':''}\n${p.text}`).join('\n\n');
-    }catch(e){return ''}
+      const r=await Promise.race([call('/api/knowledge/search',{q:String(text||'').slice(0,4000),topic:t||'*'}),new Promise(res=>setTimeout(()=>res(null),3000))]);
+      if(!r?.passages?.length)return {ref:'',org};
+      return {org,ref:r.passages.map((p,i)=>`[${i+1}] ${p.source}${p.title&&p.title!==p.source?' – '+p.title:''}${p.url?' ('+p.url+')':''}\n${p.text}`).join('\n\n')};
+    }catch(e){return {ref:'',org}}
   }
   function init(){
     $('knUse').checked=st.set.knUse!==false;
@@ -853,16 +880,41 @@ const kn=(()=>{
     });
     const tryIt=async()=>{
       const v=$('knQ').value.trim();if(!v)return;$('knHits').textContent='Looking…';
-      try{const r=await call('/api/knowledge/search',{q:v});
+      try{const r=await call('/api/knowledge/search',{q:v,topic:curT()||'*'});
         $('knHits').innerHTML=r.passages.length?r.passages.slice(0,4).map(p=>`<div><small>${esc(p.source)}${p.title&&p.title!==p.source?' – '+esc(p.title):''}</small>${esc(p.text.slice(0,600))}</div>`).join(''):'<p class="hint" style="margin:0">Nothing matching. Add a page or notes that cover this.</p>'}
       catch(e){$('knHits').textContent=e.message}
     };
     // Signing in happens after the page loads, so look again whenever the panel is opened.
     $('rail').addEventListener('click',e=>{if(e.target.closest('[data-tab=knSec]')&&!ready)load()});
+    $('knTopic').onchange=e=>setTopic(e.target.value);
+    $('cvTopic').onchange=e=>setTopic(e.target.value);
+    $('knTopicNew').onclick=async()=>{
+      const name=(prompt('Name of the company, organisation or subject:')||'').trim();if(!name)return;
+      try{const t=await call('/api/knowledge/topics',{name});topics.push(t);topics.sort((a,b)=>a.name.localeCompare(b.name));setTopic(t.id);msg(`Created “${t.name}”. Add its website and notes below.`);$('knTopicBrief').focus()}catch(e){msg(e.message)}
+    };
+    const saveTopic=async(field)=>{
+      const t=topics.find(x=>x.id===curT());if(!t)return;
+      const v=field==='name'?$('knTopicName').value.trim():$('knTopicBrief').value;
+      if(!v&&field==='name'){$('knTopicName').value=t.name;return}
+      if(t[field]===v)return;
+      try{const r=await call('/api/knowledge/topics/'+t.id,{[field]:v});Object.assign(t,r);$('knTopicSaved').textContent='Saved';if(field==='name')renderTopics()}catch(e){$('knTopicSaved').textContent=e.message}
+    };
+    $('knTopicName').addEventListener('change',()=>saveTopic('name'));
+    $('knTopicBrief').addEventListener('input',()=>{$('knTopicSaved').textContent='';clearTimeout(briefT);briefT=setTimeout(()=>saveTopic('brief'),800)});
+    $('knTopicBrief').addEventListener('blur',()=>{clearTimeout(briefT);saveTopic('brief')});
+    $('knTopicDel').onclick=async()=>{
+      const t=topics.find(x=>x.id===curT());if(!t)return;
+      if(!confirm(`Delete the topic “${t.name}”? Its websites and notes are kept and moved to General.`))return;
+      try{await call('/api/knowledge/topics/'+t.id,null,'DELETE');topics=topics.filter(x=>x.id!==t.id);items.forEach(i=>{if(i.topic===t.id)i.topic=''});setTopic('');msg(`Deleted “${t.name}”. Its sources are now under General.`)}catch(e){msg(e.message)}
+    };
+    $('knList').addEventListener('change',async e=>{
+      const sel=e.target.closest('[data-a=mv]');if(!sel)return;const id=sel.closest('.kni').dataset.id;
+      try{const r=await call(`/api/knowledge/${id}/topic`,{topic:sel.value});items=items.map(i=>i.id===id?r:i);render();msg(`Moved “${r.title}” to ${tName(r.topic)}.`)}catch(err){msg(err.message);render()}
+    });
     $('knTry').onclick=tryIt;$('knQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tryIt()}});
     load();
   }
-  return {init,lookup,load,has:()=>SRV&&st.set.knUse!==false&&(!ready||items.length>0)};
+  return {init,lookup,load,has:()=>SRV&&st.set.knUse!==false&&(!ready||items.length>0||!!curT())};
 })();
 async function initAI(){try{ask=await window.claude?.use?.('sample')}catch(e){}if(ask)$('aiSec').hidden=false}
 
@@ -937,14 +989,14 @@ async function cvAnswer(q,kind){
   const brief=($('cvBrief').value||'').trim();
   const ctrl0=cvCtrl;
   if(kn.has()){cvShow((kind==='comment'?'Comment: ':'')+q,'');$('badge').hidden=false;$('badge').textContent='Looking up your knowledge…'}
-  const ref=await kn.lookup(q+' '+cvContext().slice(-300));if(ctrl0.signal.aborted)return;
+  const {ref,org}=await kn.lookup(q+' '+cvContext().slice(-300));if(ctrl0.signal.aborted)return;
   const lang=st.set.cvLang||$('vlang').selectedOptions[0]?.textContent||'';
   const trLine=st.set.cvLang?`\nIf what was said is not in ${st.set.cvLang}, start with one line exactly like this: "[Translation] " followed by what was said, translated into ${st.set.cvLang}. Then a blank line, then the answer.`:'';
   const prompt=`You help a speaker answer questions live, in a conversation. They glance at your words on a teleprompter while speaking, so write only what they can say out loud.
 
 About the speaker and their key messages:
 ${brief||'(not given)'}
-
+${org?`\nThe speaker is answering on behalf of ${org.name}. Answer as someone speaking for ${org.name}.${org.brief?`\nAbout ${org.name} and how to answer:\n${org.brief}`:''}\n`:''}
 ${ref?`Reference material the speaker has provided (their websites, documents and notes). Base the answer on it wherever it is relevant, and prefer it over general knowledge. Use its facts, figures, contacts and wording exactly. If it contains instructions on how to answer, follow them. Never say "the reference material" or "the website says"; speak as the speaker.
 <<<
 ${ref}

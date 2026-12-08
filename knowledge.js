@@ -17,20 +17,34 @@ CREATE TABLE IF NOT EXISTS knowledge(id TEXT PRIMARY KEY, owner TEXT NOT NULL RE
   kind TEXT NOT NULL, title TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', crawl INTEGER NOT NULL DEFAULT 0,
   pages INTEGER NOT NULL DEFAULT 1, chars INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, updated INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS knowledge_owner ON knowledge(owner);
+CREATE TABLE IF NOT EXISTS ktopics(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, brief TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ktopics_owner ON ktopics(owner);
 CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED, kid UNINDEXED, owner UNINDEXED, tokenize='unicode61 remove_diacritics 2');
 `);
+  // Sources belong to a topic (an organisation or subject), or to none: general knowledge used for every topic.
+  if (!db.prepare('PRAGMA table_info(knowledge)').all().some((c) => c.name === 'topic')) db.exec("ALTER TABLE knowledge ADD COLUMN topic TEXT NOT NULL DEFAULT ''");
   const q = {
-    list: db.prepare('SELECT id, kind, title, source, crawl, pages, chars, created, updated FROM knowledge WHERE owner = ? ORDER BY created DESC'),
+    list: db.prepare('SELECT id, kind, title, source, crawl, pages, chars, created, updated, topic FROM knowledge WHERE owner = ? ORDER BY created DESC'),
     get: db.prepare('SELECT * FROM knowledge WHERE id = ? AND owner = ?'),
     count: db.prepare('SELECT COUNT(*) n, COALESCE(SUM(chars), 0) c FROM knowledge WHERE owner = ?'),
-    ins: db.prepare('INSERT INTO knowledge(id, owner, kind, title, source, crawl, pages, chars, created, updated) VALUES(?,?,?,?,?,?,?,?,?,?)'),
+    ins: db.prepare('INSERT INTO knowledge(id, owner, kind, title, source, crawl, pages, chars, created, updated, topic) VALUES(?,?,?,?,?,?,?,?,?,?,?)'),
     upd: db.prepare('UPDATE knowledge SET title = ?, pages = ?, chars = ?, updated = ? WHERE id = ?'),
     del: db.prepare('DELETE FROM knowledge WHERE id = ? AND owner = ?'),
     delChunks: db.prepare('DELETE FROM kchunks WHERE kid = ?'),
     delOwnerChunks: db.prepare('DELETE FROM kchunks WHERE owner = ? AND kid NOT IN (SELECT id FROM knowledge WHERE owner = ?)'),
     chunk: db.prepare('INSERT INTO kchunks(text, title, url, kid, owner) VALUES(?,?,?,?,?)'),
-    search: db.prepare('SELECT text, title, url, kid, bm25(kchunks, 1.0, 2.0) s FROM kchunks WHERE kchunks MATCH ? AND owner = ? ORDER BY s LIMIT 12'),
-    all: db.prepare('SELECT text, title, url, kid FROM kchunks WHERE owner = ? LIMIT 40'),
+    search: db.prepare("SELECT text, title, url, kid, bm25(kchunks, 1.0, 2.0) s FROM kchunks WHERE kchunks MATCH ? AND owner = ? AND kid IN (SELECT id FROM knowledge WHERE owner = ? AND (topic = '' OR topic = ? OR ? = '*')) ORDER BY s LIMIT 12"),
+    all: db.prepare("SELECT text, title, url, kid FROM kchunks WHERE owner = ? AND kid IN (SELECT id FROM knowledge WHERE owner = ? AND (topic = '' OR topic = ? OR ? = '*')) LIMIT 40"),
+    scopeChars: db.prepare("SELECT COALESCE(SUM(chars), 0) c FROM knowledge WHERE owner = ? AND (topic = '' OR topic = ? OR ? = '*')"),
+    topics: db.prepare('SELECT id, name, brief, created, updated FROM ktopics WHERE owner = ? ORDER BY name COLLATE NOCASE'),
+    topic: db.prepare('SELECT * FROM ktopics WHERE id = ? AND owner = ?'),
+    topicIns: db.prepare('INSERT INTO ktopics(id, owner, name, brief, created, updated) VALUES(?,?,?,?,?,?)'),
+    topicUpd: db.prepare('UPDATE ktopics SET name = ?, brief = ?, updated = ? WHERE id = ? AND owner = ?'),
+    topicDel: db.prepare('DELETE FROM ktopics WHERE id = ? AND owner = ?'),
+    topicCount: db.prepare('SELECT COUNT(*) n FROM ktopics WHERE owner = ?'),
+    unassign: db.prepare("UPDATE knowledge SET topic = '' WHERE topic = ? AND owner = ?"),
+    move: db.prepare('UPDATE knowledge SET topic = ? WHERE id = ? AND owner = ?'),
   };
 
   function store(id, pages) {
@@ -45,9 +59,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
     if (c + extra > MAX_CHARS_USER) return 'That would go over your knowledge limit (about 3 million characters). Delete something first.';
     return '';
   }
-  const out = (r) => ({ id: r.id, kind: r.kind, title: r.title, source: r.source, crawl: !!r.crawl, pages: r.pages, chars: r.chars, created: r.created, updated: r.updated });
+  const out = (r) => ({ id: r.id, kind: r.kind, title: r.title, source: r.source, crawl: !!r.crawl, pages: r.pages, chars: r.chars, created: r.created, updated: r.updated, topic: r.topic || '' });
+  const topicOf = (u, t) => { t = String(t || ''); if (!t) return ''; if (!q.topic.get(t, u.id)) throw httpErr(400, 'That topic no longer exists. Pick another.'); return t; };
 
-  async function addWeb(u, raw, crawl, existing) {
+  async function addWeb(u, raw, crawl, existing, topic = '') {
     let start;
     try { start = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); } catch { throw httpErr(400, 'That does not look like a web address.'); }
     if (!/^https?:$/.test(start.protocol)) throw httpErr(400, 'Only http and https addresses can be read.');
@@ -66,12 +81,12 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
     const msg = room(u, total); if (msg) throw httpErr(413, msg);
     const id = rid(12);
     db.exec('BEGIN');
-    try { q.ins.run(id, u.id, 'web', title.slice(0, 160), start.href, crawl ? 1 : 0, pages.length, 0, now, now); const chars = store(id, pages); q.upd.run(title.slice(0, 160), pages.length, chars, now, id); db.exec('COMMIT'); }
+    try { q.ins.run(id, u.id, 'web', title.slice(0, 160), start.href, crawl ? 1 : 0, pages.length, 0, now, now, topic); const chars = store(id, pages); q.upd.run(title.slice(0, 160), pages.length, chars, now, id); db.exec('COMMIT'); }
     catch (e) { db.exec('ROLLBACK'); throw e; }
     return { ...out(q.get.get(id, u.id)), failed: got.failed };
   }
 
-  function addText(u, title, text, kind) {
+  function addText(u, title, text, kind, topic = '') {
     text = String(text || '').replace(/\r\n?/g, '\n').trim();
     title = String(title || '').trim().slice(0, 160) || text.split('\n')[0].slice(0, 60) || 'Notes';
     if (text.length < 2) throw httpErr(400, 'Add some text first.');
@@ -79,18 +94,18 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
     const msg = room(u, text.length); if (msg) throw httpErr(413, msg);
     const id = rid(12), now = Date.now();
     db.exec('BEGIN');
-    try { q.ins.run(id, u.id, kind === 'file' ? 'file' : 'note', title, '', 0, 1, 0, now, now); const chars = store(id, [{ title, url: '', text, owner: u.id }]); q.upd.run(title, 1, chars, now, id); db.exec('COMMIT'); }
+    try { q.ins.run(id, u.id, kind === 'file' ? 'file' : 'note', title, '', 0, 1, 0, now, now, topic); const chars = store(id, [{ title, url: '', text, owner: u.id }]); q.upd.run(title, 1, chars, now, id); db.exec('COMMIT'); }
     catch (e) { db.exec('ROLLBACK'); throw e; }
     return out(q.get.get(id, u.id));
   }
 
-  function search(u, text, budget = 6000) {
+  function search(u, text, budget = 6000, topic = '*') {
     const words = [...new Set(String(text || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').match(/[\p{L}\p{N}]{3,}/gu) || [])].filter((w) => !STOP.has(w)).slice(0, 24);
     let rows = [];
-    if (words.length) { try { rows = q.search.all(words.map((w) => `"${w}"*`).join(' OR '), u.id); } catch { rows = []; } }
+    if (words.length) { try { rows = q.search.all(words.map((w) => `"${w}"*`).join(' OR '), u.id, u.id, topic, topic); } catch { rows = []; } }
     // Very small knowledge bases: send everything, so short notes are never missed.
-    const { c } = q.count.get(u.id);
-    if (c && c <= budget && rows.length < 3) rows = q.all.all(u.id);
+    const { c } = q.scopeChars.get(u.id, topic, topic);
+    if (c && c <= budget && rows.length < 3) rows = q.all.all(u.id, u.id, topic, topic);
     const titles = new Map(q.list.all(u.id).map((r) => [r.id, r.title]));
     const res = []; let used = 0; const seen = new Set();
     for (const r of rows) {
@@ -105,22 +120,38 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
   return async function handle(req, res, url, u, { send, readJson, allow }) {
     const p = url.pathname;
     try {
-      if (p === '/api/knowledge' && req.method === 'GET') { const { n, c } = q.count.get(u.id); return send(res, 200, { items: q.list.all(u.id).map(out), count: n, chars: c, limit: MAX_CHARS_USER }); }
+      if (p === '/api/knowledge' && req.method === 'GET') { const { n, c } = q.count.get(u.id); return send(res, 200, { items: q.list.all(u.id).map(out), topics: q.topics.all(u.id), count: n, chars: c, limit: MAX_CHARS_USER }); }
+      if (p === '/api/knowledge/topics' && req.method === 'POST') {
+        const b = await readJson(req); const name = String(b.name || '').trim().slice(0, 80);
+        if (!name) return send(res, 400, { error: 'Give the topic a name.' });
+        if (q.topicCount.get(u.id).n >= 100) return send(res, 413, { error: 'You can have up to 100 topics.' });
+        const id = rid(10), now = Date.now(); q.topicIns.run(id, u.id, name, String(b.brief || '').slice(0, 8000), now, now);
+        return send(res, 200, q.topic.get(id, u.id));
+      }
+      const tm = p.match(/^\/api\/knowledge\/topics\/([\w-]{6,40})$/);
+      if (tm) {
+        const t = q.topic.get(tm[1], u.id); if (!t) return send(res, 404, { error: 'Not found.' });
+        if (req.method === 'POST') { const b = await readJson(req); const name = b.name === undefined ? t.name : String(b.name).trim().slice(0, 80) || t.name; q.topicUpd.run(name, b.brief === undefined ? t.brief : String(b.brief).slice(0, 8000), Date.now(), t.id, u.id); return send(res, 200, q.topic.get(t.id, u.id)); }
+        if (req.method === 'DELETE') { q.unassign.run(t.id, u.id); q.topicDel.run(t.id, u.id); return send(res, 200, { ok: true }); }
+      }
       if (p === '/api/knowledge/web' && req.method === 'POST') {
         if (!allow('kweb:' + u.id, 40, 3600e3)) return send(res, 429, { error: 'Too many websites added in the last hour. Try again later.' });
         const b = await readJson(req);
-        return send(res, 200, await addWeb(u, String(b.url || '').trim(), !!b.crawl));
+        return send(res, 200, await addWeb(u, String(b.url || '').trim(), !!b.crawl, null, topicOf(u, b.topic)));
       }
-      if (p === '/api/knowledge/text' && req.method === 'POST') { const b = await readJson(req, 2 << 20); return send(res, 200, addText(u, b.title, b.text, b.kind)); }
+      if (p === '/api/knowledge/text' && req.method === 'POST') { const b = await readJson(req, 2 << 20); return send(res, 200, addText(u, b.title, b.text, b.kind, topicOf(u, b.topic))); }
       if (p === '/api/knowledge/search' && req.method === 'POST') {
         if (!allow('ks:' + u.id, 1200, 3600e3)) return send(res, 429, { error: 'rate_limited' });
         const b = await readJson(req);
-        return send(res, 200, { passages: search(u, String(b.q || '').slice(0, 4000), Math.min(+b.budget || 6000, 12000)) });
+        const topic = b.topic === undefined || b.topic === '*' ? '*' : String(b.topic || '');
+        const t = topic && topic !== '*' ? q.topic.get(topic, u.id) : null;
+        return send(res, 200, { passages: search(u, String(b.q || '').slice(0, 4000), Math.min(+b.budget || 6000, 12000), topic), topic: t ? { id: t.id, name: t.name, brief: t.brief } : null });
       }
-      const m = p.match(/^\/api\/knowledge\/([\w-]{6,40})(\/refresh)?$/);
+      const m = p.match(/^\/api\/knowledge\/([\w-]{6,40})(\/refresh|\/topic)?$/);
       if (m) {
         const r = q.get.get(m[1], u.id);
         if (!r) return send(res, 404, { error: 'Not found.' });
+        if (m[2] === '/topic' && req.method === 'POST') { const b = await readJson(req); q.move.run(topicOf(u, b.topic), r.id, u.id); return send(res, 200, out(q.get.get(r.id, u.id))); }
         if (m[2] && req.method === 'POST') {
           if (r.kind !== 'web') return send(res, 400, { error: 'Only websites can be refreshed.' });
           if (!allow('kweb:' + u.id, 40, 3600e3)) return send(res, 429, { error: 'Too many refreshes in the last hour. Try again later.' });

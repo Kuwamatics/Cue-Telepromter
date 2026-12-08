@@ -87,3 +87,29 @@ test('knowledge: websites, notes, search, refresh, delete, privacy', async () =>
   const bad = await a('/api/knowledge/web', { url: SITE + '/missing' });
   assert.equal(bad.status, 422); assert.match(bad.body.error, /404/);
 });
+
+test('topics: one per organisation, answers only use the chosen one plus general', async () => {
+  const a = client();
+  await a('/api/signup', { name: 'Topic', email: 'kn-t@example.com', password: 'correct horse' });
+  const ponya = (await a('/api/knowledge/topics', { name: 'Ponya Care', brief: 'Mental health clinic. Be warm.' })).body;
+  const kuwa = (await a('/api/knowledge/topics', { name: 'Kuwamatics', brief: 'Fleet tracking company.' })).body;
+  assert.ok(ponya.id && kuwa.id);
+  await a('/api/knowledge/text', { title: 'Ponya prices', text: 'A therapy session costs KES 2,500.', topic: ponya.id });
+  await a('/api/knowledge/text', { title: 'Kuwa prices', text: 'A tracker subscription costs KES 1,200 a month.', topic: kuwa.id });
+  const gen = (await a('/api/knowledge/text', { title: 'Me', text: 'My name is Amina and I speak Kiswahili and English.' })).body;
+  const txt = async (topic, qq) => (await a('/api/knowledge/search', { q: qq, topic })).body;
+  let r = await txt(ponya.id, 'how much does it cost');
+  assert.match(r.passages.map((x) => x.text).join(), /2,500/); assert.doesNotMatch(r.passages.map((x) => x.text).join(), /1,200/);
+  assert.equal(r.topic.brief, 'Mental health clinic. Be warm.');
+  r = await txt(kuwa.id, 'how much does it cost');
+  assert.match(r.passages.map((x) => x.text).join(), /1,200/); assert.doesNotMatch(r.passages.map((x) => x.text).join(), /2,500/);
+  assert.match((await txt(kuwa.id, 'what languages do you speak')).passages.map((x) => x.text).join(), /Kiswahili/, 'general knowledge is shared by all topics');
+  // Move, rename, delete (sources become general, not lost).
+  assert.equal((await a(`/api/knowledge/${gen.id}/topic`, { topic: ponya.id })).body.topic, ponya.id);
+  assert.equal((await a(`/api/knowledge/topics/${kuwa.id}`, { name: 'Kuwamatics Ltd' })).body.name, 'Kuwamatics Ltd');
+  assert.equal((await a(`/api/knowledge/topics/${kuwa.id}`, undefined, 'DELETE')).status, 200);
+  const list = (await a('/api/knowledge')).body;
+  assert.equal(list.topics.length, 1); assert.equal(list.items.find((i) => i.title === 'Kuwa prices').topic, '');
+  assert.equal((await a('/api/knowledge/text', { title: 'x', text: 'gone topic', topic: kuwa.id })).status, 400);
+});
+
