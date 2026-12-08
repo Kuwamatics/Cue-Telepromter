@@ -63,6 +63,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .callAns p{margin:0 0 .6em}.callAns .src{font-size:.5em;font-weight:500;color:#aaa;margin:0 0 .3em}
 .callAns .n{font-size:.55em;vertical-align:super;color:var(--red);font-weight:700;margin-left:.15em}
 .callAns .wait{color:#aaa}.callHint{color:#aaa;font-size:18px;font-weight:500}
+.callLink{font-size:13px;color:#9be59b;display:inline-flex;align-items:center;gap:6px;margin-right:auto;margin-left:-4px}.callLink::before{content:'';width:9px;height:9px;border-radius:50%;background:#3fcf5a}.callLink.idle{color:#aaa}.callLink.idle::before{background:#777}
 .callMsg{margin:0;padding:10px 14px;background:#3a1010;color:#fff;font-size:15px}
 .callBar{border-top:1px solid #222;padding:8px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;background:#0b0b0b}
 .callRow{display:flex;gap:8px;align-items:flex-end}
@@ -838,6 +839,38 @@ async function assist(kind,extra){
     if(aiText)$('aiAct').hidden=false;
   }finally{document.querySelectorAll('#aiChips .btn,#aiGo').forEach(b=>b.disabled=false)}
 }
+/* ---------- linked devices: a laptop or tablet listens, the phone shows the answers ---------- */
+const link=(()=>{
+  let r=null,id='',t=0,lastSend=0,pend=null,listeners=new Map(),seenId='',mine=false;
+  const SRV=/^https?:$/.test(location.protocol)&&!/(^|\.)claude\.ai$/.test(location.hostname);
+  async function start(){
+    if(!SRV||!room||r)return;
+    try{r=await room.join('cue-answers')}catch(e){r=null;return}
+    r.on('ans',m=>{if(m.sameTab||!m.data)return;const d=m.data;
+      if(d.id!==seenId){seenId=d.id;try{navigator.vibrate?.(35)}catch(e){}
+        if(!call.open&&innerWidth<=760&&!cvOn)call.openIt?.()}
+      call.show(String(d.q||''),String(d.a||''))});
+    r.on('lst',m=>{if(m.sameTab)return;listeners.set(m.peer,{on:!!m.data?.on,at:Date.now()});ui()});
+    r.on('hey',m=>{if(!m.sameTab)status()});
+    r.onPeers(ch=>{for(const p of ch.left)listeners.delete(p.peer);ui()});
+    r.emit('hey',{}).catch(()=>{});status();
+  }
+  function ui(){
+    const on=[...listeners.values()].some(x=>x.on&&Date.now()-x.at<120000);
+    call.linkUi?.(on?'Another device is listening':listeners.size?'Linked device not listening':'',!on);
+  }
+  function status(){if(r)r.emit('lst',{on:!!cvOn}).catch(()=>{})}
+  // Stream the answer out as it is written, a few times a second.
+  function send(q,a){
+    if(!r||!(cvOn||cvWant))return;
+    const key=q;if(key!==pend?.q){id=Math.random().toString(36).slice(2,10)}
+    pend={q,a};const now=Date.now();
+    const go=()=>{t=0;lastSend=Date.now();const d={id,q:String(pend.q).slice(0,400),a:String(pend.a||'').slice(0,12000)};r.emit('ans',d).catch(()=>{})};
+    if(now-lastSend>600)go();else if(!t)t=setTimeout(go,600-(now-lastSend));
+  }
+  setInterval(()=>{if(r&&cvOn)status();ui()},30000);
+  return {start,send,status};
+})();
 /* ---------- call mode: big one-handed answers on a phone during a call ---------- */
 const call=(()=>{
   let open=false,lock=null,lastQ='',lastA='',pip=null;
@@ -933,7 +966,8 @@ const call=(()=>{
     if(location.hash==='#call')setTimeout(openIt,300);
     setInterval(()=>{if(open){micUi();topicUi()}},1500);
   }
-  return {init,show,msg,get open(){return open}};
+  function linkUi(text,idle){const e=el('callLink');if(!e)return;e.hidden=!text;e.textContent=text;e.classList.toggle('idle',!!idle)}
+  return {init,show,msg,openIt,linkUi,get open(){return open}};
 })();
 /* ---------- conversation record and summaries ---------- */
 const cvLog=(()=>{
@@ -1268,9 +1302,9 @@ function cvArm(){
   if(st.set.cvCom&&cvBuf.split(/\s+/).length>=12)cvTimer=setTimeout(()=>{cvTimer=null;if(!cvBusy)cvAnswer(cvBuf.split(/\s+/).slice(-60).join(' '),'comment')},2600);
 }
 function cvContext(){return cvLines.map(l=>l.t).join(' ').slice(-1800)}
-const MIC_BUSY="Your phone is using the microphone for the call, so SomaPrompt can't listen on this device. Type or paste what they asked instead, or put the call on speaker and listen with SomaPrompt on a laptop or tablet.";
+const MIC_BUSY="Your phone is using the microphone for the call, so SomaPrompt can't listen on it. For automatic answers, put the call on speaker and press Start listening in SomaPrompt on a laptop or tablet signed in to this account; answers then appear on this phone by themselves.";
 function cvShow(q,a){
-  call.show(q,a);
+  call.show(q,a);link.send(q,a);
   let t=st.scripts.find(x=>x.id==='__convo');
   if(!t){t={id:'__convo',scope:'tmp',title:'Live conversation',body:''};st.scripts.push(t)}
   t.body=`# ${q.replace(/\s+/g,' ').slice(0,160)}\n\n${a||'Thinking of an answer…'}`;
@@ -1353,7 +1387,7 @@ function cvState(state){
   $('voice').disabled=cvOn;
   if(cvOn){$('badge').hidden=false;$('badge').textContent='Listening for questions'}
   else if(!cvBusy)$('badge').hidden=true;
-  setLive();cvRenderLive();
+  setLive();cvRenderLive();link.status();
 }
 function cvToggle(){
   if(!dict){cvMsg('Listening needs Chrome or Edge.');return}
@@ -1620,7 +1654,7 @@ function route(){
   else{try{rr?.leave()}catch(e){}rr=null;$('pad').hidden=true;$('rStat').hidden=true;requestAnimationFrame(layout)}
 }
 window.addEventListener('hashchange',route);
-async function initRoom(){try{room=await window.claude?.use?.('room')}catch(e){}if(!room)return;joinPrompter();if(location.hash==='#remote')route()}
+async function initRoom(){try{room=await window.claude?.use?.('room')}catch(e){}if(!room)return;joinPrompter();link.start();if(location.hash==='#remote')route()}
 
 /* ---------- recording ---------- */
 let stream=null,recr=null,recStart=0,recBytes=0,recTimer=null,recByPlay=false,takeN=0;
@@ -2013,11 +2047,12 @@ window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?
 <div id="call" class="call" hidden role="dialog" aria-modal="true" aria-label="Call mode">
   <header class="callTop">
     <b>Call mode</b>
+    <span id="callLink" class="callLink" hidden></span>
     <select id="callTopic" aria-label="Topic" hidden></select>
     <button class="chip" id="callDepth" title="How hard to think: Auto, Quick or Deep">Auto</button>
     <button class="chip" id="callClose">Close</button>
   </header>
-  <div id="callAns" class="callAns" aria-live="polite"><p class="callHint">Type or paste what the other person asked. The answer appears here in big text.<br><br>Tap <b>Float</b> to keep answers on top of your call app.</p></div>
+  <div id="callAns" class="callAns" aria-live="polite"><p class="callHint"><b style="color:#fff">Automatic answers, no typing:</b> put the call on speaker. On a laptop or tablet, open SomaPrompt signed in to this same account and press <b>Start listening</b>. Answers appear here, and in the floating window, by themselves.<br><br>Or type or paste what they asked below.<br><br>Tap <b>Float over call</b> to keep answers on top of your call app.</p></div>
   <p id="callMsg" class="callMsg" hidden role="status"></p>
   <footer class="callBar">
     <div class="callRow"><textarea id="callQ" rows="1" placeholder="What did they ask?" aria-label="What did they ask?" enterkeyhint="send"></textarea><button class="btn red" id="callGo">Answer</button></div>

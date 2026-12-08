@@ -610,7 +610,7 @@ function onMessage(conn, raw) {
     case 'emit': {
       const name = String(m.room), topic = String(m.topic);
       if (!conn.rooms.has(name) || !TOPIC_RE.test(topic)) return fail('invalid_argument');
-      if (JSON.stringify(m.data ?? null).length > 4096) return fail('invalid_argument');
+      if (JSON.stringify(m.data ?? null).length > 16384) return fail('invalid_argument');
       const set = rooms.get(`r:${conn.user.id}:${name}`);
       for (const c of set || []) out(c, { t: 'msg', room: name, topic, data: m.data ?? null, from: conn.id });
       return out(conn, { t: 'ok', r: m.r });
