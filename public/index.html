@@ -321,7 +321,7 @@ body{overflow:auto}
         </div>
         <p class="hint tip">Searches Europe PMC, which covers all of PubMed: NEJM, The Lancet, JAMA, BMJ, Cochrane and thousands more journals. Add the studies you trust; SomaPrompt reads their abstracts.</p>
         <div id="rsList" class="knlist" style="margin-top:6px"></div>
-        <label class="tog"><input type="checkbox" id="rsLive"> Also look up published research live when answering, for topics with evidence-based answers on (adds a second or two)</label>
+        <label class="tog"><input type="checkbox" id="rsLive"> Also look up FDA drug labels and published research live when answering, for topics with evidence-based answers on (adds a second or two)</label>
         <div class="grp">Add a website</div>
         <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="url" id="knUrl" placeholder="https://ponyacarehealth.com" aria-label="Website address" autocomplete="off"><button class="btn red" id="knWeb">Add</button></div>
         <label class="tog"><input type="checkbox" id="knCrawl" checked> Also read the other pages on this site (up to 25)</label>
@@ -495,7 +495,7 @@ const sample=[
  {id:'s1',scope:'me',title:'Quarterly update, opening',body:"Good morning, everyone, and thank you for joining.\n\nThis quarter we set out to do three things: ship the new onboarding, cut support wait times in half, and open our first office in Nairobi. [PAUSE]\n\nI'm glad to say we did *all three*.\n\nOnboarding went live in September. Since then, new teams reach their first finished project in two days instead of five.\n\nSupport wait times fell from eleven minutes to four. That is the work of a team that grew by only two people. [LOOK AT CAMERA]\n\nAnd last month we opened the doors in Nairobi, with fourteen colleagues who are already serving customers across East Africa.\n\nIn the next twenty minutes I'll walk you through what worked, what didn't, and where we go next. [CLICK, SLIDE 2]\n\nLet's start with the numbers."},
  {id:'s2',scope:'me',title:'Product video intro',body:"Meet SomaPrompt. [SMILE]\n\nA teleprompter that lives in your browser.\n\nPaste your script, press play, and look straight into the lens while your words roll past at exactly your pace.\n\nMirror it for glass rigs. Drive it from your phone. *No installs.*\n\n[PAUSE]\n\nJust you, your message, and the camera."}
 ];
-const defSet={rsLive:false,evidence:false,topic:'',knUse:true,cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
+const defSet={rsLive:true,evidence:false,topic:'',knUse:true,cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
 let st;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -976,19 +976,20 @@ const kn=(()=>{
     catch(e){msg(e.message)}finally{hold('knWeb',false)}
   }
   async function addText(title,text,kind){const r=await call('/api/knowledge/text',{title,text,kind,topic:curT()});items.unshift(r);render();return r}
+  // Returns the reference text for the prompt, numbered [1], [2]…, and the list of those sources.
   async function lookup(text){
     if(SRV&&!ready&&st.set.knUse!==false)await load();
-    if(!SRV||!ready||!st.set.knUse)return {ref:'',org:null};
+    if(!SRV||!ready||!st.set.knUse)return {ref:'',org:null,refs:[]};
     const t=curT(),org=topics.find(x=>x.id===t)||null;
-    const live=st.set.rsLive&&evid()?Promise.race([call('/api/research/brief',{q:String(text||'').slice(0,600)}).catch(()=>null),new Promise(res=>setTimeout(()=>res(null),4000))]):Promise.resolve(null);
-    const fmtR=r=>r?.passages?.length?r.passages.map((p,i)=>`[R${i+1}] Published research. ${p.source} (${p.url})\n${p.text}`).join('\n\n'):'';
-    if(!items.some(i=>!i.topic||i.topic===t||!t))return {ref:fmtR(await live),org};
-    try{
-      const [r,rs]=await Promise.all([Promise.race([call('/api/knowledge/search',{q:String(text||'').slice(0,4000),topic:t||'*'}),new Promise(res=>setTimeout(()=>res(null),3000))]),live]);
-      const extra=fmtR(rs);
-      if(!r?.passages?.length)return {ref:extra,org};
-      return {org,ref:[r.passages.map((p,i)=>`[${i+1}] ${p.source}${p.title&&p.title!==p.source?' – '+p.title:''}${p.url?' ('+p.url+')':''}\n${p.text}`).join('\n\n'),extra].filter(Boolean).join('\n\n')};
-    }catch(e){return {ref:'',org}}
+    const wait=(p,ms)=>Promise.race([p.catch(()=>null),new Promise(res=>setTimeout(()=>res(null),ms))]);
+    const live=st.set.rsLive!==false&&evid()?wait(call('/api/research/brief',{q:String(text||'').slice(0,600)}),5000):Promise.resolve(null);
+    const mine=items.some(i=>!i.topic||i.topic===t||!t)?wait(call('/api/knowledge/search',{q:String(text||'').slice(0,4000),topic:t||'*'}),3000):Promise.resolve(null);
+    const [r,rs]=await Promise.all([mine,live]);
+    const all=[...(r?.passages||[]).map(p=>({label:`${p.source}${p.title&&p.title!==p.source?' – '+p.title:''}`,url:p.url||'',text:p.text,kind:'yours'})),
+      ...(rs?.passages||[]).map(p=>({label:p.source,url:p.url||'',text:p.text,kind:p.kind}))];
+    const refs=all.map((p,i)=>({n:i+1,label:p.label,url:p.url,kind:p.kind}));
+    const ref=all.map((p,i)=>`[${i+1}] ${p.kind==='label'?'':p.kind==='paper'?'Published research. ':'Your material. '}${p.label}${p.url?' ('+p.url+')':''}\n${p.text}`).join('\n\n');
+    return {ref,org,refs};
   }
   function init(){
     $('knUse').checked=st.set.knUse!==false;
@@ -1035,7 +1036,7 @@ const kn=(()=>{
     $('knTopic').onchange=e=>setTopic(e.target.value);
     $('knEvid').onchange=e=>setEvid(e.target.checked);
     $('knPack').onclick=addPack;
-    $('rsLive').checked=!!st.set.rsLive;$('rsLive').onchange=e=>{st.set.rsLive=e.target.checked;saveSet()};
+    $('rsLive').checked=st.set.rsLive!==false;$('rsLive').onchange=e=>{st.set.rsLive=e.target.checked;saveSet()};
     let rsItems=[];
     const rsRender=()=>{$('rsList').innerHTML=rsItems.length?rsItems.map((p,i)=>{const have=items.some(x=>x.source===p.url);return `<div class="kni rsi" data-i="${i}"><div class="t"><b><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></b><small>${esc(p.journal)}${p.year?' · '+esc(p.year):''}${p.types.length?' · '+esc(p.types.join(', ')):''}${p.cited?' · cited '+p.cited:''}${p.oa?' · open access':''}</small><p>${esc(p.abstract.slice(0,220))}${p.abstract.length>220?'…':''}</p></div><button class="btn ${have?'ghost':''}" data-a="rsAdd" ${have?'disabled':''}>${have?'Added':'Add'}</button></div>`}).join('')+(rsItems.some(p=>!items.some(x=>x.source===p.url))?'<div class="row"><button class="btn ghost" data-a="rsAll">Add all of these</button></div>':''):''};
     const rsAdd=async p=>{if(items.some(x=>x.source===p.url))return;
@@ -1088,7 +1089,7 @@ async function initAI(){try{ask=await window.claude?.use?.('sample')}catch(e){}i
 
 /* ---------- conversation assist ---------- */
 // Listens through the same microphone service as voice follow, spots questions, and shows a suggested answer on the prompter.
-let cvQ='',cvQAt=0,cvQKind='',cvQExt=false,cvAway=false,cvOn=false,cvWant=false,cvPrev=null,cvLines=[],cvBuf='',cvBufAt=0,cvPartialText='',cvTimer=null,cvCtrl=null,cvBusy=false,cvLastAns=0,cvHist=[],cvShown=-1;
+let cvQ='',cvQSpoken=false,cvQAt=0,cvQKind='',cvQExt=false,cvAway=false,cvOn=false,cvWant=false,cvPrev=null,cvLines=[],cvBuf='',cvBufAt=0,cvPartialText='',cvTimer=null,cvCtrl=null,cvBusy=false,cvLastAns=0,cvHist=[],cvShown=-1;
 const CV_WORDS={short:55,medium:115,long:220};
 const CV_TONE={conversational:'warm and conversational, like talking to a person',professional:'confident and professional',simple:'simple and clear, short sentences, no jargon'};
 const Q_START=/^(?:(?:so|and|okay|ok|well|now|but|right|sawa|basi|na)[, ]+)*(?:what|how|why|when|where|who|whom|whose|which|is|are|was|were|do|does|did|can|could|would|will|should|shall|have|has|tell me|talk about|explain|describe|walk (?:me|us) through|share|give (?:me|us)|any thoughts|nini|vipi|kwa nini|lini|wapi|nani|gani|je|unaweza|ungeweza|eleza|tueleze|niambie|naomba)\b/i;
@@ -1124,7 +1125,9 @@ function cvFinal(text){
   }
   // The asker kept talking just after we started answering ("…how does it affect medication like olanzapine?"):
   // answer again once, with the whole question.
-  if(cvQ&&cvQKind==='question'&&!cvQExt&&Date.now()-cvQAt<9000&&st.set.cvAuto&&text.split(/\s+/).length<=30&&!(looksLikeQ(text)&&text.split(/\s+/).length>6)){
+  const DANGLE=/\b(affect|affects|impact|influence|change|cause|mean|treat|help|use|take|with|like|about|of|for|to|on|in|the|a|an|and|or|such as|between|versus|vs|during|after|before|when|if)\s*$/i;
+  const LEAD=/^(like|such as|and|or|with|for|especially|in|on|when|if|because|including|medication|medicine|drugs?|for example|e\.?g\.?)\b/i;
+  if(cvQ&&cvQSpoken&&cvQKind==='question'&&!cvQExt&&Date.now()-cvQAt<8000&&st.set.cvAuto&&text.split(/\s+/).length<=20&&(DANGLE.test(cvQ)||LEAD.test(text))){
     const full=cvQ+' '+text;cvRenderLive();cvAnswer(full,'question');cvQExt=true;return;
   }
   if(Date.now()-cvBufAt>20000)cvBuf='';
@@ -1157,13 +1160,13 @@ async function cvAnswer(q,kind){
   q=String(q||'').trim();
   kind=kind||(looksLikeQ(q)||/\?\s*$/.test(q)?'question':'comment');
   if(!q){cvMsg('Nothing heard yet. Ask a question or type one.');return}
-  cvQ=q;cvQAt=Date.now();cvQKind=kind;cvQExt=false;
+  cvQ=q;cvQAt=Date.now();cvQKind=kind;cvQExt=false;cvQSpoken=!cvAnswer.typed;cvAnswer.typed=false;
   cvMsg('');cvAway=false;cvCtrl?.abort();cvCtrl=new AbortController();cvBusy=true;clearTimeout(cvTimer);cvTimer=null;
   cvBuf='';stop();pos=target=0;wc=0;elapsed=0;
   const brief=($('cvBrief').value||'').trim();
   const ctrl0=cvCtrl;
   if(kn.has()){cvShow((kind==='comment'?'Comment: ':'')+q,'');$('badge').hidden=false;$('badge').textContent='Looking up your knowledge…'}
-  const {ref,org}=await kn.lookup(q+' '+cvContext().slice(-300));if(ctrl0.signal.aborted)return;
+  const {ref,org,refs}=await kn.lookup(q+' '+cvContext().slice(-300));if(ctrl0.signal.aborted)return;
   const lang=st.set.cvLang||$('vlang').selectedOptions[0]?.textContent||'';
   const trLine=st.set.cvLang?`\nIf what was said is not in ${st.set.cvLang}, start with one line exactly like this: "[Translation] " followed by what was said, translated into ${st.set.cvLang}. Then a blank line, then the answer.`:'';
   const prompt=`You help a speaker answer questions live, in a conversation. They glance at your words on a teleprompter while speaking, so write only what they can say out loud.
@@ -1171,7 +1174,7 @@ async function cvAnswer(q,kind){
 About the speaker and their key messages:
 ${brief||'(not given)'}
 ${org?`\nThe speaker is answering on behalf of ${org.name}. Answer as someone speaking for ${org.name}.${org.brief?`\nAbout ${org.name} and how to answer:\n${org.brief}`:''}\n`:''}
-${ref?`Reference material the speaker has provided (their websites, documents and notes). Base the answer on it wherever it is relevant, and prefer it over general knowledge. Use its facts, figures, contacts and wording exactly. If it contains instructions on how to answer, follow them. Never say "the reference material" or "the website says"; speak as the speaker.
+${ref?`Reference material the speaker has provided (their websites, documents and notes). Base the answer on it wherever it is relevant, and prefer it over general knowledge. Use its facts, figures, contacts and wording exactly. If it contains instructions on how to answer, follow them. Never say "the reference material" or "the website says"; speak as the speaker. After each sentence that uses a numbered source, add its number in square brackets, like [2]; these show as small markers the speaker does not read aloud. Where sources include an FDA drug label or published research, you may name them out loud too, for example "the FDA label notes…" or "a 2023 study found…".
 <<<
 ${ref}
 >>>
@@ -1195,6 +1198,8 @@ Use the speaker's details only where they fit. Never invent facts, figures, name
     const r=await ask(prompt,{signal:ctrl.signal,cache:false,modelTier:'quick',maxTokens:700,onText:({text:tx})=>{text=tx;const n=Date.now();if(!cvAnswer.t||n-cvAnswer.t>150){cvAnswer.t=n;cvShow(shown,text)}}});
     text=(r.text||text).trim();
     if(!text){fail('The assistant sent back an empty answer.');return}
+    const used=refs.filter(x=>new RegExp('\\['+x.n+'\\]').test(text));
+    if(used.length)text+='\n\n# Sources\n\n'+used.map(x=>`[${x.n}] ${x.label}${x.url?' · '+x.url.replace(/^https?:\/\/(www\.)?/,'').replace(/\?.*$/,'').slice(0,60):''}`).join('\n');
     cvShow(shown,text);
     cvHist.unshift({q:shown,a:text,at:Date.now()});cvHist=cvHist.slice(0,30);cvShown=0;cvRenderHist();
     try{localStorage.setItem('cue-cv-hist',JSON.stringify(cvHist))}catch(e){}
@@ -1259,7 +1264,7 @@ function initConvo(){
 }
 $('cvGo').onclick=cvToggle;$('cvBtn').onclick=cvToggle;
 $('cvNow').onclick=()=>cvAnswer();
-$('cvAskGo').onclick=()=>{const v=$('cvAsk').value.trim();if(v){$('cvAsk').value='';cvAnswer(v)}};
+$('cvAskGo').onclick=()=>{const v=$('cvAsk').value.trim();if(v){$('cvAsk').value='';cvAnswer.typed=true;cvAnswer(v)}};
 $('cvAsk').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('cvAskGo').click()}});
 $('cvAuto').onchange=e=>{st.set.cvAuto=e.target.checked;saveSet();if(!st.set.cvAuto){clearTimeout(cvTimer);cvTimer=null}};
 $('cvCom').onchange=e=>{st.set.cvCom=e.target.checked;saveSet()};

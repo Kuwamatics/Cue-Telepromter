@@ -1,5 +1,6 @@
 // Published research: searches Europe PMC, which covers all of PubMed (NEJM, The Lancet, JAMA, BMJ,
 // Cochrane and thousands more) plus open-access full text. Free, no key needed.
+const FDA = (process.env.CUE_OPENFDA_URL || 'https://api.fda.gov').replace(/\/$/, '');
 const EPMC = (process.env.CUE_EPMC_URL || 'https://www.ebi.ac.uk/europepmc/webservices/rest').replace(/\/$/, '');
 
 export const JOURNALS = {
@@ -58,6 +59,45 @@ function build({ q, journal, type = 'best', years = 10, words }) {
 }
 export const cite = (p) => `${p.journal || 'Journal'}${p.year ? ' (' + p.year + ')' : ''}${p.types.length ? ', ' + p.types.join(', ') : ''}: ${p.title}${p.cited ? ` [cited ${p.cited} times]` : ''}`;
 
+/* ---------- FDA drug labels (openFDA; the same labels DailyMed shows) ---------- */
+const SECTIONS = [['boxed_warning', 'Boxed warning'], ['indications_and_usage', 'Uses'], ['dosage_and_administration', 'Dosage'], ['warnings_and_cautions', 'Warnings'], ['drug_interactions', 'Drug interactions'], ['clinical_pharmacology', 'Clinical pharmacology'], ['pharmacokinetics', 'Pharmacokinetics'], ['use_in_specific_populations', 'Specific populations'], ['adverse_reactions', 'Side effects'], ['overdosage', 'Overdose']];
+const labelCache = new Map();
+async function labels(words) {
+  const cand = [...new Set(words.filter((w) => /^[a-z][a-z-]{3,}$/.test(w)))].slice(0, 10);
+  if (!cand.length) return [];
+  const key = cand.join(' ');
+  const hit = labelCache.get(key); if (hit && hit.t > Date.now() - 864e5) return hit.v;
+  const or = cand.map((w) => `openfda.generic_name:"${w}"+openfda.brand_name:"${w}"`).join('+');
+  let v = [];
+  try {
+    const r = await fetch(`${FDA}/drug/label.json?search=${encodeURI(or)}&limit=6`, { signal: AbortSignal.timeout(6000) });
+    if (r.ok) {
+      const seen = new Set();
+      for (const l of (await r.json()).results || []) {
+        const name = (l.openfda?.generic_name?.[0] || l.openfda?.brand_name?.[0] || '').toLowerCase();
+        if (!name || seen.has(name) || seen.size >= 2) continue; seen.add(name);
+        v.push({ name, brand: l.openfda?.brand_name?.[0] || '', set: l.set_id || '', updated: String(l.effective_time || '').replace(/^(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3'), sections: SECTIONS.filter(([k]) => l[k]).map(([k, t]) => [t, [].concat(l[k]).join(' ').replace(/\s+/g, ' ')]) });
+      }
+    }
+  } catch { v = []; }
+  labelCache.set(key, { t: Date.now(), v }); if (labelCache.size > 300) labelCache.delete(labelCache.keys().next().value);
+  return v;
+}
+// The sentences of a label most related to the question, in label order, within a budget.
+function excerpt(label, words, budget = 2600) {
+  const stems = words.filter((w) => w !== label.name && w !== label.brand.toLowerCase()).map((w) => w.slice(0, Math.max(4, Math.min(w.length - 3, 7))));
+  const scored = [];
+  for (const [title, text] of label.sections) {
+    const sents = text.match(/[^.!?]+[.!?]+/g) || [text];
+    sents.forEach((x, i) => { const lx = x.toLowerCase(); const sc = stems.reduce((a, st) => a + (lx.includes(st) ? 1 : 0), 0); if (sc) scored.push({ title, i, x: x.trim(), sc }); });
+  }
+  scored.sort((a, b) => b.sc - a.sc);
+  let used = 0; const keep = [];
+  for (const s of scored) { if (used + s.x.length > budget) continue; keep.push(s); used += s.x.length; }
+  const by = new Map(); for (const s of keep) { if (!by.has(s.title)) by.set(s.title, []); by.get(s.title).push(s); }
+  return [...by].map(([t, xs]) => `${t}: ${xs.sort((a, b) => a.i - b.i).map((s) => s.x).join(' ')}`).join('\n');
+}
+
 export function research() {
   return async function handle(req, res, url, u, { send, readJson, allow }) {
     try {
@@ -72,11 +112,20 @@ export function research() {
       if (url.pathname === '/api/research/brief' && req.method === 'POST') {
         if (!allow('rsb:' + u.id, 600, 3600e3)) return send(res, 429, { error: 'rate_limited' });
         const b = await readJson(req);
-        const words = [...new Set(String(b.q || '').toLowerCase().match(/[\p{L}\p{N}-]{3,}/gu) || [])].filter((w) => !STOP.has(w)).slice(0, 7);
+        const all = [...new Set(String(b.q || '').toLowerCase().match(/[\p{L}\p{N}-]{3,}/gu) || [])].filter((w) => !STOP.has(w));
+        const words = all.slice(0, 7);
         if (!words.length) return send(res, 200, { passages: [] });
-        let r = await epmc(build({ words: words.join(' '), type: 'best', years: 12 }), 4);
-        if (!r.items.length && words.length > 3) r = await epmc(build({ words: words.slice(0, 3).join(' '), type: 'best', years: 12 }), 4);
-        return send(res, 200, { passages: r.items.map((p) => ({ source: cite(p), url: p.url, text: p.abstract.slice(0, 1800) })) });
+        const papers = (async () => {
+          let r = await epmc(build({ words: words.join(' '), type: 'best', years: 12 }), 4).catch(() => ({ items: [] }));
+          if (!r.items.length && words.length > 3) r = await epmc(build({ words: words.slice(0, 3).join(' '), type: 'best', years: 12 }), 4).catch(() => ({ items: [] }));
+          return r.items;
+        })();
+        const [labs, items] = await Promise.all([b.labels === false ? [] : labels(all), papers]);
+        const passages = [
+          ...labs.map((l) => ({ kind: 'label', source: `FDA drug label: ${l.name}${l.brand ? ' (' + l.brand + ')' : ''}, DailyMed${l.updated ? ', updated ' + l.updated : ''}`, url: l.set ? `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${l.set}` : '', text: excerpt(l, all) })).filter((p) => p.text),
+          ...items.map((p) => ({ kind: 'paper', source: cite(p), url: p.url, text: p.abstract.slice(0, 1800) })),
+        ];
+        return send(res, 200, { passages });
       }
       return send(res, 404, { error: 'Not found.' });
     } catch (e) {
