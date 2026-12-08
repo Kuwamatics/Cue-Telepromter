@@ -1088,7 +1088,7 @@ async function initAI(){try{ask=await window.claude?.use?.('sample')}catch(e){}i
 
 /* ---------- conversation assist ---------- */
 // Listens through the same microphone service as voice follow, spots questions, and shows a suggested answer on the prompter.
-let cvAway=false,cvOn=false,cvWant=false,cvPrev=null,cvLines=[],cvBuf='',cvBufAt=0,cvPartialText='',cvTimer=null,cvCtrl=null,cvBusy=false,cvLastAns=0,cvHist=[],cvShown=-1;
+let cvQ='',cvQAt=0,cvQKind='',cvQExt=false,cvAway=false,cvOn=false,cvWant=false,cvPrev=null,cvLines=[],cvBuf='',cvBufAt=0,cvPartialText='',cvTimer=null,cvCtrl=null,cvBusy=false,cvLastAns=0,cvHist=[],cvShown=-1;
 const CV_WORDS={short:55,medium:115,long:220};
 const CV_TONE={conversational:'warm and conversational, like talking to a person',professional:'confident and professional',simple:'simple and clear, short sentences, no jargon'};
 const Q_START=/^(?:(?:so|and|okay|ok|well|now|but|right|sawa|basi|na)[, ]+)*(?:what|how|why|when|where|who|whom|whose|which|is|are|was|were|do|does|did|can|could|would|will|should|shall|have|has|tell me|talk about|explain|describe|walk (?:me|us) through|share|give (?:me|us)|any thoughts|nini|vipi|kwa nini|lini|wapi|nani|gani|je|unaweza|ungeweza|eleza|tueleze|niambie|naomba)\b/i;
@@ -1122,6 +1122,11 @@ function cvFinal(text){
     if(cvTimer){clearTimeout(cvTimer);cvTimer=null}
     cvRenderLive();return;
   }
+  // The asker kept talking just after we started answering ("…how does it affect medication like olanzapine?"):
+  // answer again once, with the whole question.
+  if(cvQ&&cvQKind==='question'&&!cvQExt&&Date.now()-cvQAt<9000&&st.set.cvAuto&&text.split(/\s+/).length<=30&&!(looksLikeQ(text)&&text.split(/\s+/).length>6)){
+    const full=cvQ+' '+text;cvRenderLive();cvAnswer(full,'question');cvQExt=true;return;
+  }
   if(Date.now()-cvBufAt>20000)cvBuf='';
   cvBuf=(cvBuf+' '+text).trim().slice(-600);cvBufAt=Date.now();
   cvRenderLive();cvArm();
@@ -1132,7 +1137,7 @@ function cvArm(){
   if(!(st.set.cvAuto||st.set.cvCom)||cvBusy||Date.now()-cvLastAns<6000)return;
   if(!st.set.cvAuto&&!st.set.cvCom)return;
   const tail=qExtract(cvBuf);
-  if(looksLikeQ(tail)||Q_ANY.test(cvBuf)){cvTimer=setTimeout(()=>{cvTimer=null;if(!cvBusy)cvAnswer(qExtract(cvBuf),'question')},1400);return}
+  if(looksLikeQ(tail)||Q_ANY.test(cvBuf)){cvTimer=setTimeout(()=>{cvTimer=null;if(!cvBusy)cvAnswer(qExtract(cvBuf),'question')},2000);return}
   if(st.set.cvCom&&cvBuf.split(/\s+/).length>=12)cvTimer=setTimeout(()=>{cvTimer=null;if(!cvBusy)cvAnswer(cvBuf.split(/\s+/).slice(-60).join(' '),'comment')},2600);
 }
 function cvContext(){return cvLines.map(l=>l.t).join(' ').slice(-1800)}
@@ -1152,6 +1157,7 @@ async function cvAnswer(q,kind){
   q=String(q||'').trim();
   kind=kind||(looksLikeQ(q)||/\?\s*$/.test(q)?'question':'comment');
   if(!q){cvMsg('Nothing heard yet. Ask a question or type one.');return}
+  cvQ=q;cvQAt=Date.now();cvQKind=kind;cvQExt=false;
   cvMsg('');cvAway=false;cvCtrl?.abort();cvCtrl=new AbortController();cvBusy=true;clearTimeout(cvTimer);cvTimer=null;
   cvBuf='';stop();pos=target=0;wc=0;elapsed=0;
   const brief=($('cvBrief').value||'').trim();
@@ -1174,10 +1180,12 @@ ${ref}
 """${cvContext()||'(nothing yet)'}"""
 
 ${kind==='comment'?'The comment to respond to now':'The question to answer now'}: "${q}"
+This was captured by speech recognition, so words may be misheard (for example "olazepin" for olanzapine) and the question may be cut off or continue in the conversation above. Work out what is most likely really being asked from the whole conversation, including words just before and after it, and answer that.
 
 ${kind==='comment'?'This is a comment, not a question. Write a suggested reply that first acknowledges the point fairly in your own words, then gives the speaker\'s view (agreeing, adding to it, or politely seeing it differently, with reasons), and, if it fits, ends with one short follow-up question they could ask back. Aim for':'Write a suggested answer of'} about ${CV_WORDS[st.set.cvLen]||115} words, in the first person, ${CV_TONE[st.set.cvTone]||CV_TONE.conversational}, ${/^(\s*|Same as this device)$/.test(lang)?'in the language the question was asked in':'in '+lang}.
 Format exactly:${trLine} First a one-sentence opening line they can say immediately. Then 2 to 4 short points, each its own paragraph starting with "• ", separated by blank lines. Short sentences that are easy to say.
-${kn.evidence()?EVIDENCE_RULES+'\n':''}Use the speaker's details only where they fit. Never invent facts, figures, names or experiences about the speaker; where a specific example from them would help, write a short placeholder in square brackets, like [your example]. Balanced on contested topics. If what was said suggests someone may be in crisis or at risk of harm, make the opening line calm and caring and include where to get help right now (emergency services, or a helpline from the reference material if there is one). No headings, no preamble, no closing remarks about the answer.`;
+${kn.evidence()?EVIDENCE_RULES+'\n':''}Be specific and expert, never generic: answer like a leading specialist in the field the question is about, and in the speaker's own field when it is known. Name the actual mechanisms, conditions, medicines, interactions, numbers and practical implications that matter for this exact question. If the question links two things (for example smoking and a medicine), answer about the link itself, not each thing separately. Skip textbook background the listener already knows.
+Use the speaker's details only where they fit. Never invent facts, figures, names or experiences about the speaker; where a specific example from them would help, write a short placeholder in square brackets, like [your example]. Balanced on contested topics. If what was said suggests someone may be in crisis or at risk of harm, make the opening line calm and caring and include where to get help right now (emergency services, or a helpline from the reference material if there is one). No headings, no preamble, no closing remarks about the answer.`;
   cvShow((kind==='comment'?'Comment: ':'')+q,'');$('badge').hidden=false;$('badge').textContent=kind==='comment'?'Writing a suggested reply…':'Writing a suggested answer…';const shown=(kind==='comment'?'Comment: ':'')+q;
   let text='',timedOut=false;const t0=Date.now(),ctrl=cvCtrl;
   // Show how long we've waited, and give up if nothing at all arrives within 25 seconds.
