@@ -1,6 +1,6 @@
 // SomaPrompt teleprompter server.
 // One process: static site, JSON API, live sync over WebSocket, AI proxy.
-// Storage: SQLite (built into Node 22.5+). Only dependency: ws.
+// Storage: SQLite (built into Node 22.5+), optionally backed up to Postgres (DATABASE_URL).
 import http from 'node:http';
 import fs from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { WebSocketServer } from 'ws';
+import { openBackup } from './backup.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(DIR, 'public');
@@ -34,6 +35,10 @@ const MAX_DOC = 256 * 1024;
 const MAX_DOCS_PER_COLL = 2000;
 
 fs.mkdirSync(DATA, { recursive: true });
+const backup = await openBackup((process.env.DATABASE_URL || '').trim(), path.join(DATA, 'cue.db')).catch((e) => {
+  console.error(`Could not reach the database in DATABASE_URL (${e.message}). Not starting, so no accounts are lost; check the link in your host's settings.`);
+  process.exit(1);
+});
 const db = new DatabaseSync(path.join(DATA, 'cue.db'));
 db.exec(`
 PRAGMA journal_mode=WAL;
@@ -54,6 +59,7 @@ if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'recove
 for (const col of ['vtt', 'srt']) { if (!db.prepare('PRAGMA table_info(takes)').all().some((c) => c.name === col)) db.exec(`ALTER TABLE takes ADD COLUMN ${col} TEXT`); }
 const TAKES_DIR = path.join(DATA, 'takes');
 fs.mkdirSync(TAKES_DIR, { recursive: true });
+backup?.watch(db);
 const TAKES_QUOTA = Math.round((+process.env.CUE_TAKES_QUOTA_GB || 20) * 1e9);
 const MAX_CHUNK = 16 * 1024 * 1024;
 
@@ -299,6 +305,9 @@ async function api(req, res, url) {
 /* ---------- takes library ---------- */
 const MIME_OK = /^(video|audio)\/(mp4|webm|ogg|x-matroska)(;[\w=.,\s-]*)?$/;
 const takeFile = (id) => path.join(TAKES_DIR, id + '.bin');
+// Recordings live on the server's own disk. Where that disk is wiped on restart, drop the list
+// entries whose files are gone, so the takes library never shows recordings that can't play.
+if (backup) for (const t of db.prepare('SELECT id FROM takes').all()) if (!fs.existsSync(takeFile(t.id))) db.prepare('DELETE FROM takes WHERE id = ?').run(t.id);
 const canSee = (t, u) => t && (t.owner === u.id || (t.shared && t.workspace === u.workspace));
 const takeOut = (t, u) => ({ id: t.id, name: t.name, script: t.script, mime: t.mime, size: t.size, dur: t.dur, complete: !!t.complete, shared: !!t.shared, created: t.created, by: t.byName || '', mine: t.owner === u.id, captions: !!t.vtt });
 async function readRaw(req, limit) {
@@ -593,10 +602,17 @@ setInterval(() => {
 
 server.listen(PORT, () => {
   console.log(`SomaPrompt is running on http://localhost:${PORT}`);
-  console.log(`Data: ${DATA} · AI assistant: ${AI_KEY ? 'on (' + AI_MODEL + ', live answers ' + AI_FAST_MODEL + ')' : 'off (set ANTHROPIC_API_KEY)'}`);
+  console.log(`Data: ${DATA}${backup ? ' (backed up to DATABASE_URL)' : ''} · AI assistant: ${AI_KEY ? 'on (' + AI_MODEL + ', live answers ' + AI_FAST_MODEL + ')' : 'off (set ANTHROPIC_API_KEY)'}`);
   if (AI_KEY) console.log(`API key: ${keyShape(AI_KEY)}`);
 });
 
-const shutdown = () => { server.close(); for (const c of conns) c.ws.close(1001); try { db.close(); } catch {} process.exit(0); };
+let stopping = false;
+const shutdown = async () => {
+  if (stopping) return; stopping = true;
+  server.close(); for (const c of conns) c.ws.close(1001);
+  try { await backup?.close(); } catch {}
+  try { db.close(); } catch {}
+  process.exit(0);
+};
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

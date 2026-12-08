@@ -72,6 +72,7 @@ Keep `/data` on a persistent volume. That is where the database lives.
 | `ANTHROPIC_BASE_URL` | Send assistant calls through a gateway | `https://api.anthropic.com` |
 | `CUE_ALLOW_SIGNUP` | `0` stops new sign-ups | `1` |
 | `CUE_SECURE` | `1` always marks the session cookie Secure | `0` |
+| `DATABASE_URL` | Optional. A Postgres link (for example from Neon's free plan). SomaPrompt keeps a copy of its accounts, scripts and settings there, so they survive restarts on hosts without a persistent disk, such as Render's Free plan. Recordings still live on the server's disk. |
 | `CUE_ADMINS` | Emails (comma-separated) of owners who can reset anyone's password from the app | none |
 | `CUE_AI_FAST_MODEL` | Model for live conversation answers | `claude-haiku-5-5` |
 | `CUE_TAKES_QUOTA_GB` | Takes storage per person, in GB | `20` |
