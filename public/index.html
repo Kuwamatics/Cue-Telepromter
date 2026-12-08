@@ -300,19 +300,24 @@ body{overflow:auto}
         <div class="grp">Topic or organisation</div>
         <div class="row" style="flex-wrap:nowrap"><select id="knTopic" aria-label="Topic or organisation"></select><button class="btn" id="knTopicNew" style="white-space:nowrap">New topic</button></div>
         <p class="hint tip">Make one topic per company or subject, like Ponya Care and Kuwamatics. Pick one and SomaPrompt answers only from that topic, plus anything under General.</p>
+        <label class="tog"><input type="checkbox" id="knEvid"> <span id="knEvidL">Evidence-based health answers</span></label>
+        <p class="hint tip" style="margin-top:0">Health answers then follow clinical guidelines such as WHO and NICE, name their source, say when evidence is limited, and never give personal doses or tell anyone to change a medicine.</p>
         <div id="knTopicBox" hidden style="margin-top:8px">
           <input type="text" id="knTopicName" aria-label="Topic name">
           <textarea id="knTopicBrief" style="margin-top:8px;min-height:90px" aria-label="About this organisation and how to answer" placeholder="About this organisation and how to answer: your role there, what it offers, the tone to use, and anything to always or never say."></textarea>
           <div class="row" style="margin-top:6px"><span class="hint" id="knTopicSaved" style="margin:0;flex:1"></span><button class="btn ghost" id="knTopicDel">Delete topic</button></div>
         </div>
+        <div class="grp">Ready-made pack</div>
+        <div class="row"><button class="btn" id="knPack">Add mental health evidence pack</button></div>
+        <p class="hint tip">Adds trusted sources to the topic you have picked: the WHO mhGAP Intervention Guide, WHO fact sheets, NICE guideline recommendations for common conditions, and NIMH pages on medications and psychotherapies. Takes a few minutes. Check them yourself before relying on them in practice.</p>
         <div class="grp">Add a website</div>
         <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="url" id="knUrl" placeholder="https://ponyacarehealth.com" aria-label="Website address" autocomplete="off"><button class="btn red" id="knWeb">Add</button></div>
         <label class="tog"><input type="checkbox" id="knCrawl" checked> Also read the other pages on this site (up to 25)</label>
         <div class="grp">Add notes or a file</div>
         <input type="text" id="knTitle" placeholder="Title, like Services and prices" aria-label="Notes title">
         <textarea id="knText" style="margin-top:8px;min-height:110px" aria-label="Notes" placeholder="Paste facts, FAQs, policies, or how you want questions answered. For example: Always mention that the first consultation is free."></textarea>
-        <div class="row" style="margin-top:8px"><button class="btn" id="knSave">Save notes</button><label class="btn ghost" for="knFile">Import a file</label><input type="file" id="knFile" accept=".txt,.md,.csv,.docx,text/plain,text/markdown,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden></div>
-        <p class="hint tip">Files: Word (.docx), text, Markdown or CSV. Save a PDF as text or Word first.</p>
+        <div class="row" style="margin-top:8px"><button class="btn" id="knSave">Save notes</button><label class="btn ghost" for="knFile">Import a file</label><input type="file" id="knFile" accept=".pdf,.txt,.md,.csv,.docx,application/pdf,text/plain,text/markdown,text/csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden></div>
+        <p class="hint tip">Files: PDF, Word (.docx), text, Markdown or CSV. Scanned PDFs have no text to read.</p>
         <p class="msg" id="knMsg" hidden aria-live="polite"></p>
         <div class="grp"><span id="knListH">What SomaPrompt knows</span> <span id="knTotal" style="margin-left:auto"></span></div>
         <div id="knList" class="knlist"></div>
@@ -478,7 +483,7 @@ const sample=[
  {id:'s1',scope:'me',title:'Quarterly update, opening',body:"Good morning, everyone, and thank you for joining.\n\nThis quarter we set out to do three things: ship the new onboarding, cut support wait times in half, and open our first office in Nairobi. [PAUSE]\n\nI'm glad to say we did *all three*.\n\nOnboarding went live in September. Since then, new teams reach their first finished project in two days instead of five.\n\nSupport wait times fell from eleven minutes to four. That is the work of a team that grew by only two people. [LOOK AT CAMERA]\n\nAnd last month we opened the doors in Nairobi, with fourteen colleagues who are already serving customers across East Africa.\n\nIn the next twenty minutes I'll walk you through what worked, what didn't, and where we go next. [CLICK, SLIDE 2]\n\nLet's start with the numbers."},
  {id:'s2',scope:'me',title:'Product video intro',body:"Meet SomaPrompt. [SMILE]\n\nA teleprompter that lives in your browser.\n\nPaste your script, press play, and look straight into the lens while your words roll past at exactly your pace.\n\nMirror it for glass rigs. Drive it from your phone. *No installs.*\n\n[PAUSE]\n\nJust you, your message, and the camera."}
 ];
-const defSet={topic:'',knUse:true,cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
+const defSet={evidence:false,topic:'',knUse:true,cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
 let st;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -783,7 +788,7 @@ async function assist(kind,extra){
   const body=cur()?.body.trim()||'';
   const task=kind?TASKS[kind]:(body?'Change the script as the user asks: '+extra:'Write a new script on this brief: '+extra+'. Aim for about 90 seconds read aloud.');
   const {ref,org}=await kn.lookup((extra||'')+' '+body.slice(0,1500));
-  const prompt=`You edit teleprompter scripts that a presenter reads aloud on camera.\nTask: ${task}${org?`\nThe script is for ${org.name}.${org.brief?' About it and how to speak for it: '+org.brief:''}`:''}${ref?`\nReference material the presenter has provided (their websites, documents and notes). Use it for facts, names, figures and contacts; never invent any that are not in it or in the script:\n<<<\n${ref}\n>>>`:''}\nFormat: paragraphs of one to three sentences separated by a blank line; delivery cues in square brackets like [PAUSE]; stressed words in *single stars*; no headings, lists, markdown or commentary.\nReturn only the finished script.${body?`\n\nScript:\n"""\n${body}\n"""`:''}`;
+  const prompt=`You edit teleprompter scripts that a presenter reads aloud on camera.\nTask: ${task}${kn.evidence()?'\n'+EVIDENCE_RULES:''}${org?`\nThe script is for ${org.name}.${org.brief?' About it and how to speak for it: '+org.brief:''}`:''}${ref?`\nReference material the presenter has provided (their websites, documents and notes). Use it for facts, names, figures and contacts; never invent any that are not in it or in the script:\n<<<\n${ref}\n>>>`:''}\nFormat: paragraphs of one to three sentences separated by a blank line; delivery cues in square brackets like [PAUSE]; stressed words in *single stars*; no headings, lists, markdown or commentary.\nReturn only the finished script.${body?`\n\nScript:\n"""\n${body}\n"""`:''}`;
   aiText='';$('aiOut').hidden=false;$('aiOut').textContent='Thinking…';$('aiAct').hidden=true;flash('aiMsg','');
   document.querySelectorAll('#aiChips .btn,#aiGo').forEach(b=>b.disabled=true);
   try{
@@ -887,6 +892,53 @@ const kn=(()=>{
     const tp=topics.find(x=>x.id===t);$('knTopicBox').hidden=!tp;
     if(tp){if(document.activeElement!==$('knTopicName'))$('knTopicName').value=tp.name;if(document.activeElement!==$('knTopicBrief'))$('knTopicBrief').value=tp.brief||''}
     $('knListH').textContent=tp?`In ${tp.name}`:'General';
+    $('knEvid').checked=evid();$('knEvidL').textContent=`Evidence-based health answers${tp?' for '+tp.name:topics.length?' (General and All topics)':''}`;
+  }
+  const evid=()=>{const tp=topics.find(x=>x.id===curT());return tp?!!tp.evidence:!!st.set.evidence};
+  const PACK=[
+    ['https://www.afro.who.int/sites/default/files/2017-06/9789241549790-eng.pdf','WHO mhGAP Intervention Guide 2.0'],
+    ['https://www.who.int/news-room/fact-sheets/detail/mental-disorders','WHO: Mental disorders'],
+    ['https://www.who.int/news-room/fact-sheets/detail/depression','WHO: Depression'],
+    ['https://www.who.int/news-room/fact-sheets/detail/anxiety-disorders','WHO: Anxiety disorders'],
+    ['https://www.who.int/news-room/fact-sheets/detail/schizophrenia','WHO: Schizophrenia'],
+    ['https://www.who.int/news-room/fact-sheets/detail/post-traumatic-stress-disorder','WHO: PTSD'],
+    ['https://www.who.int/news-room/fact-sheets/detail/suicide','WHO: Suicide'],
+    ['https://www.nice.org.uk/guidance/ng222/chapter/Recommendations','NICE: Depression in adults'],
+    ['https://www.nice.org.uk/guidance/ng134/chapter/Recommendations','NICE: Depression in children and young people'],
+    ['https://www.nice.org.uk/guidance/cg113/chapter/Recommendations','NICE: Generalised anxiety and panic'],
+    ['https://www.nice.org.uk/guidance/cg159/chapter/Recommendations','NICE: Social anxiety'],
+    ['https://www.nice.org.uk/guidance/ng116/chapter/Recommendations','NICE: PTSD'],
+    ['https://www.nice.org.uk/guidance/cg31/chapter/Recommendations','NICE: OCD and body dysmorphic disorder'],
+    ['https://www.nice.org.uk/guidance/cg185/chapter/Recommendations','NICE: Bipolar disorder'],
+    ['https://www.nice.org.uk/guidance/cg178/chapter/Recommendations','NICE: Psychosis and schizophrenia in adults'],
+    ['https://www.nice.org.uk/guidance/ng87/chapter/Recommendations','NICE: ADHD'],
+    ['https://www.nice.org.uk/guidance/ng69/chapter/Recommendations','NICE: Eating disorders'],
+    ['https://www.nice.org.uk/guidance/ng225/chapter/Recommendations','NICE: Self-harm'],
+    ['https://www.nice.org.uk/guidance/cg192/chapter/Recommendations','NICE: Antenatal and postnatal mental health'],
+    ['https://www.nice.org.uk/guidance/cg115/chapter/Recommendations','NICE: Alcohol-use disorders'],
+    ['https://www.nimh.nih.gov/health/topics/mental-health-medications','NIMH: Mental health medications'],
+    ['https://www.nimh.nih.gov/health/topics/psychotherapies','NIMH: Psychotherapies'],
+  ];
+  let packing=false;
+  async function addPack(){
+    if(packing)return;
+    const t=curT(),where=t?tName(t):'General (used for every topic)';
+    const todo=PACK.filter(([u])=>!items.some(i=>i.source===u));
+    if(!todo.length){msg('The evidence pack is already added.');return}
+    if(!confirm(`Add ${todo.length} trusted mental health sources to ${where}? This takes a few minutes; you can keep using SomaPrompt meanwhile.`))return;
+    packing=true;const b=$('knPack');b.disabled=true;let ok=0;const bad=[];
+    for(let i=0;i<todo.length;i++){
+      const [u,label]=todo[i];b.textContent=`Adding ${i+1} of ${todo.length}…`;msg(`Reading ${label}…`);
+      try{const r=await call('/api/knowledge/web',{url:u,crawl:false,topic:t});items.unshift(r);render();ok++}catch(e){bad.push(label)}
+    }
+    packing=false;b.disabled=false;b.textContent='Add mental health evidence pack';
+    if(!evid())await setEvid(true);
+    msg(`Added ${ok} of ${todo.length} sources to ${where}, and turned on evidence-based health answers.${bad.length?` Could not read: ${bad.join(', ')}. Press the button again later to retry those.`:''}`);
+  }
+  async function setEvid(on){
+    const tp=topics.find(x=>x.id===curT());
+    if(!tp){st.set.evidence=on;saveSet();renderTopics();return}
+    try{const r=await call('/api/knowledge/topics/'+tp.id,{evidence:on});Object.assign(tp,r);renderTopics()}catch(e){msg(e.message);renderTopics()}
   }
   function setTopic(id){st.set.topic=id||'';saveSet();$('knTopicSaved').textContent='';render()}
   function render(){
@@ -938,7 +990,10 @@ const kn=(()=>{
       const files=[...e.target.files];e.target.value='';let ok=0;const bad=[];
       for(const f of files){
         try{msg(`Reading ${f.name}…`);const isDocx=/\.docx$/i.test(f.name)||f.type.includes('wordprocessingml');
-          if(/\.pdf$/i.test(f.name))throw new Error('PDF files cannot be read here. Save it as Word or text first.');
+          if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
+            if(f.size>30e6)throw new Error('larger than 30 MB.');
+            const r=await fetch(`/api/knowledge/pdf?title=${encodeURIComponent(f.name.replace(/\.[^.]+$/,''))}&topic=${encodeURIComponent(curT())}`,{method:'POST',headers:{'content-type':'application/pdf'},body:f});
+            const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'HTTP '+r.status);items.unshift(j);render();ok++;continue}
           const t=isDocx?await docxText(f):await f.text();await addText(f.name.replace(/\.[^.]+$/,''),t,'file');ok++}
         catch(err){bad.push(`${f.name}: ${err.message}`)}
       }
@@ -963,6 +1018,8 @@ const kn=(()=>{
     // Signing in happens after the page loads, so look again whenever the panel is opened.
     $('rail').addEventListener('click',e=>{if(e.target.closest('[data-tab=knSec]')&&!ready)load()});
     $('knTopic').onchange=e=>setTopic(e.target.value);
+    $('knEvid').onchange=e=>setEvid(e.target.checked);
+    $('knPack').onclick=addPack;
     $('cvTopic').onchange=e=>setTopic(e.target.value);
     $('knTopicNew').onclick=async()=>{
       const name=(prompt('Name of the company, organisation or subject:')||'').trim();if(!name)return;
@@ -990,7 +1047,7 @@ const kn=(()=>{
     $('knTry').onclick=tryIt;$('knQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tryIt()}});
     load();
   }
-  return {init,lookup,load,org:()=>topics.find(x=>x.id===curT())?.name||'',has:()=>SRV&&st.set.knUse!==false&&(!ready||items.length>0||!!curT())};
+  return {init,lookup,load,evidence:()=>SRV&&ready&&st.set.knUse!==false&&evid(),org:()=>topics.find(x=>x.id===curT())?.name||'',has:()=>SRV&&st.set.knUse!==false&&(!ready||items.length>0||!!curT())};
 })();
 async function initAI(){try{ask=await window.claude?.use?.('sample')}catch(e){}if(ask)$('aiSec').hidden=false}
 
@@ -1054,6 +1111,7 @@ function cvShow(q,a){
   else{const ed=document.activeElement===$('body');if(!ed)$('body').value=t.body}
   renderText();
 }
+const EVIDENCE_RULES=`Evidence-based practice: this is health information. Follow current clinical guidelines and the reference material (for example WHO mhGAP, NICE, NIMH), and prefer them over anything else. When stating a treatment or medication recommendation, name its source briefly, for example "NICE recommends…" or "WHO guidance says…". Say plainly when evidence is limited, mixed or still emerging, and do not present opinion as evidence. Give general information, not a diagnosis or a personal treatment plan: never give a personal dose, and never tell someone to start, stop or change a medicine; say to discuss it with their doctor, psychiatrist or pharmacist. Use respectful, person-first, non-stigmatising language. If anyone may be at risk of harm, say where to get help right now.`;
 async function cvAnswer(q,kind){
   if(!ask){cvMsg('The answer assistant is not available here.');return}
   if(!q){const heard=cvBuf||cvLines.slice(-2).map(l=>l.t).join(' ');q=looksLikeQ(qExtract(heard))||Q_ANY.test(heard)?qExtract(heard):heard.split(/\s+/).slice(-60).join(' ')}
@@ -1085,7 +1143,7 @@ ${kind==='comment'?'The comment to respond to now':'The question to answer now'}
 
 ${kind==='comment'?'This is a comment, not a question. Write a suggested reply that first acknowledges the point fairly in your own words, then gives the speaker\'s view (agreeing, adding to it, or politely seeing it differently, with reasons), and, if it fits, ends with one short follow-up question they could ask back. Aim for':'Write a suggested answer of'} about ${CV_WORDS[st.set.cvLen]||115} words, in the first person, ${CV_TONE[st.set.cvTone]||CV_TONE.conversational}, ${/^(\s*|Same as this device)$/.test(lang)?'in the language the question was asked in':'in '+lang}.
 Format exactly:${trLine} First a one-sentence opening line they can say immediately. Then 2 to 4 short points, each its own paragraph starting with "• ", separated by blank lines. Short sentences that are easy to say.
-Use the speaker's details only where they fit. Never invent facts, figures, names or experiences about the speaker; where a specific example from them would help, write a short placeholder in square brackets, like [your example]. Balanced on contested topics. If what was said suggests someone may be in crisis or at risk of harm, make the opening line calm and caring and include where to get help right now (emergency services, or a helpline from the reference material if there is one). No headings, no preamble, no closing remarks about the answer.`;
+${kn.evidence()?EVIDENCE_RULES+'\n':''}Use the speaker's details only where they fit. Never invent facts, figures, names or experiences about the speaker; where a specific example from them would help, write a short placeholder in square brackets, like [your example]. Balanced on contested topics. If what was said suggests someone may be in crisis or at risk of harm, make the opening line calm and caring and include where to get help right now (emergency services, or a helpline from the reference material if there is one). No headings, no preamble, no closing remarks about the answer.`;
   cvShow((kind==='comment'?'Comment: ':'')+q,'');$('badge').hidden=false;$('badge').textContent=kind==='comment'?'Writing a suggested reply…':'Writing a suggested answer…';const shown=(kind==='comment'?'Comment: ':'')+q;
   let text='',timedOut=false;const t0=Date.now(),ctrl=cvCtrl;
   // Show how long we've waited, and give up if nothing at all arrives within 25 seconds.

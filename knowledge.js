@@ -5,10 +5,11 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 
 const MAX_SOURCES = 300;
-const MAX_CHARS_USER = 3_000_000;
-const MAX_CHARS_SOURCE = 400_000;
+const MAX_CHARS_USER = 12_000_000;
+const MAX_CHARS_SOURCE = 1_500_000;
 const MAX_PAGES = 25;
 const PAGE_BYTES = 3_000_000;
+const PDF_BYTES = 30_000_000;
 const ALLOW_PRIVATE = process.env.CUE_KNOW_ALLOW_PRIVATE === '1'; // tests only
 
 export function knowledge(db, rid) {
@@ -23,6 +24,7 @@ CREATE INDEX IF NOT EXISTS ktopics_owner ON ktopics(owner);
 CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED, kid UNINDEXED, owner UNINDEXED, tokenize='unicode61 remove_diacritics 2');
 `);
   // Sources belong to a topic (an organisation or subject), or to none: general knowledge used for every topic.
+  if (!db.prepare('PRAGMA table_info(ktopics)').all().some((c) => c.name === 'evidence')) db.exec('ALTER TABLE ktopics ADD COLUMN evidence INTEGER NOT NULL DEFAULT 0');
   if (!db.prepare('PRAGMA table_info(knowledge)').all().some((c) => c.name === 'topic')) db.exec("ALTER TABLE knowledge ADD COLUMN topic TEXT NOT NULL DEFAULT ''");
   const q = {
     list: db.prepare('SELECT id, kind, title, source, crawl, pages, chars, created, updated, topic FROM knowledge WHERE owner = ? ORDER BY created DESC'),
@@ -37,10 +39,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
     search: db.prepare("SELECT text, title, url, kid, bm25(kchunks, 1.0, 2.0) s FROM kchunks WHERE kchunks MATCH ? AND owner = ? AND kid IN (SELECT id FROM knowledge WHERE owner = ? AND (topic = '' OR topic = ? OR ? = '*')) ORDER BY s LIMIT 12"),
     all: db.prepare("SELECT text, title, url, kid FROM kchunks WHERE owner = ? AND kid IN (SELECT id FROM knowledge WHERE owner = ? AND (topic = '' OR topic = ? OR ? = '*')) LIMIT 40"),
     scopeChars: db.prepare("SELECT COALESCE(SUM(chars), 0) c FROM knowledge WHERE owner = ? AND (topic = '' OR topic = ? OR ? = '*')"),
-    topics: db.prepare('SELECT id, name, brief, created, updated FROM ktopics WHERE owner = ? ORDER BY name COLLATE NOCASE'),
+    topics: db.prepare('SELECT id, name, brief, evidence, created, updated FROM ktopics WHERE owner = ? ORDER BY name COLLATE NOCASE'),
     topic: db.prepare('SELECT * FROM ktopics WHERE id = ? AND owner = ?'),
     topicIns: db.prepare('INSERT INTO ktopics(id, owner, name, brief, created, updated) VALUES(?,?,?,?,?,?)'),
-    topicUpd: db.prepare('UPDATE ktopics SET name = ?, brief = ?, updated = ? WHERE id = ? AND owner = ?'),
+    topicUpd: db.prepare('UPDATE ktopics SET name = ?, brief = ?, evidence = ?, updated = ? WHERE id = ? AND owner = ?'),
     topicDel: db.prepare('DELETE FROM ktopics WHERE id = ? AND owner = ?'),
     topicCount: db.prepare('SELECT COUNT(*) n FROM ktopics WHERE owner = ?'),
     unassign: db.prepare("UPDATE knowledge SET topic = '' WHERE topic = ? AND owner = ?"),
@@ -131,13 +133,20 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
       const tm = p.match(/^\/api\/knowledge\/topics\/([\w-]{6,40})$/);
       if (tm) {
         const t = q.topic.get(tm[1], u.id); if (!t) return send(res, 404, { error: 'Not found.' });
-        if (req.method === 'POST') { const b = await readJson(req); const name = b.name === undefined ? t.name : String(b.name).trim().slice(0, 80) || t.name; q.topicUpd.run(name, b.brief === undefined ? t.brief : String(b.brief).slice(0, 8000), Date.now(), t.id, u.id); return send(res, 200, q.topic.get(t.id, u.id)); }
+        if (req.method === 'POST') { const b = await readJson(req); const name = b.name === undefined ? t.name : String(b.name).trim().slice(0, 80) || t.name; q.topicUpd.run(name, b.brief === undefined ? t.brief : String(b.brief).slice(0, 8000), b.evidence === undefined ? t.evidence : b.evidence ? 1 : 0, Date.now(), t.id, u.id); return send(res, 200, q.topic.get(t.id, u.id)); }
         if (req.method === 'DELETE') { q.unassign.run(t.id, u.id); q.topicDel.run(t.id, u.id); return send(res, 200, { ok: true }); }
       }
       if (p === '/api/knowledge/web' && req.method === 'POST') {
-        if (!allow('kweb:' + u.id, 40, 3600e3)) return send(res, 429, { error: 'Too many websites added in the last hour. Try again later.' });
+        if (!allow('kweb:' + u.id, 120, 3600e3)) return send(res, 429, { error: 'Too many websites added in the last hour. Try again later.' });
         const b = await readJson(req);
         return send(res, 200, await addWeb(u, String(b.url || '').trim(), !!b.crawl, null, topicOf(u, b.topic)));
+      }
+      if (p === '/api/knowledge/pdf' && req.method === 'POST') {
+        let size = 0; const parts = [];
+        for await (const c of req) { size += c.length; if (size > PDF_BYTES) return send(res, 413, { error: 'That PDF is larger than 30 MB.' }); parts.push(c); }
+        const text = await pdfText(Buffer.concat(parts));
+        if (text.length < 20) return send(res, 422, { error: 'No text could be read from that PDF. It may be a scan; save it as text or Word first.' });
+        return send(res, 200, addText(u, url.searchParams.get('title') || 'PDF', text.slice(0, MAX_CHARS_SOURCE), 'file', topicOf(u, url.searchParams.get('topic'))));
       }
       if (p === '/api/knowledge/text' && req.method === 'POST') { const b = await readJson(req, 2 << 20); return send(res, 200, addText(u, b.title, b.text, b.kind, topicOf(u, b.topic))); }
       if (p === '/api/knowledge/search' && req.method === 'POST') {
@@ -154,7 +163,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
         if (m[2] === '/topic' && req.method === 'POST') { const b = await readJson(req); q.move.run(topicOf(u, b.topic), r.id, u.id); return send(res, 200, out(q.get.get(r.id, u.id))); }
         if (m[2] && req.method === 'POST') {
           if (r.kind !== 'web') return send(res, 400, { error: 'Only websites can be refreshed.' });
-          if (!allow('kweb:' + u.id, 40, 3600e3)) return send(res, 429, { error: 'Too many refreshes in the last hour. Try again later.' });
+          if (!allow('kweb:' + u.id, 120, 3600e3)) return send(res, 429, { error: 'Too many refreshes in the last hour. Try again later.' });
           return send(res, 200, await addWeb(u, r.source, !!r.crawl, r));
         }
         if (!m[2] && req.method === 'DELETE') { q.delChunks.run(r.id); q.del.run(r.id, u.id); return send(res, 200, { ok: true }); }
@@ -164,6 +173,15 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
       return send(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong: ' + e.message });
     }
   };
+}
+
+// Text of a PDF, page by page. Scanned PDFs have no text and come back nearly empty.
+export async function pdfText(buf) {
+  const { getDocumentProxy, extractText } = await import('unpdf');
+  let doc;
+  try { doc = await getDocumentProxy(new Uint8Array(buf)); } catch { throw httpErr(422, 'That file could not be opened as a PDF.'); }
+  const { text } = await extractText(doc, { mergePages: false });
+  return (Array.isArray(text) ? text : [text]).map((t, i) => (t || '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim() ? `Page ${i + 1}\n${t.replace(/[ \t]+/g, ' ').trim()}` : '').filter(Boolean).join('\n\n');
 }
 
 function httpErr(status, message) { return Object.assign(new Error(message), { status }); }
@@ -194,9 +212,12 @@ async function fetchPage(u0) {
     if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u); continue; }
     if (!r.ok) throw new Error(`the site answered ${r.status}`);
     const type = r.headers.get('content-type') || '';
-    if (!/text\/html|text\/plain|application\/xhtml/.test(type)) { r.body?.cancel().catch(() => {}); throw new Error('not a web page'); }
+    const pdf = /application\/pdf/.test(type) || (/octet-stream/.test(type) && /\.pdf$/i.test(u.pathname));
+    if (!pdf && !/text\/html|text\/plain|application\/xhtml/.test(type)) { r.body?.cancel().catch(() => {}); throw new Error('not a web page'); }
+    const limit = pdf ? PDF_BYTES : PAGE_BYTES;
     const reader = r.body.getReader(); const parts = []; let n = 0;
-    for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; parts.push(value); if (n > PAGE_BYTES) { reader.cancel().catch(() => {}); break; } }
+    for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length; parts.push(value); if (n > limit) { reader.cancel().catch(() => {}); if (pdf) throw new Error('the PDF is larger than 30 MB'); break; } }
+    if (pdf) return { url: u, pdf: await pdfText(Buffer.concat(parts)) };
     return { url: u, html: Buffer.concat(parts).toString('utf8'), plain: /text\/plain/.test(type) };
   }
   throw new Error('too many redirects');
@@ -211,7 +232,7 @@ async function crawlSite(start, max) {
     await Promise.all(batch.map(async (href) => {
       try {
         const got = await fetchPage(href);
-        const page = got.plain ? { title: got.url.pathname, text: got.html.slice(0, 200000), links: [] } : readHtml(got.html, got.url);
+        const page = got.pdf !== undefined ? { title: decodeURIComponent(got.url.pathname.split('/').pop() || 'PDF').replace(/\.pdf$/i, ''), text: got.pdf, links: [] } : got.plain ? { title: got.url.pathname, text: got.html.slice(0, 200000), links: [] } : readHtml(got.html, got.url);
         if (page.text.length >= 40 && pages.length < max) pages.push({ url: got.url.href, title: page.title, site: page.site, text: page.text });
         for (const l of page.links) {
           let v; try { v = new URL(l, got.url); } catch { continue; }

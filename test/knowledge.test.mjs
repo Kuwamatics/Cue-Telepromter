@@ -3,7 +3,7 @@ import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,7 @@ before(async () => {
       '/services': page('Services', `<h2>Individual therapy</h2><p>One-to-one sessions cost KES ${price} and last 50 minutes.</p><ul><li>Anxiety and depression</li><li>Grief counselling</li></ul>`),
       '/contact': page('Contact', '<p>In a crisis, call our helpline on 0800 720 000, free and open 24 hours.</p>'),
     };
+    if (req.url === '/guide.pdf') { res.writeHead(200, { 'content-type': 'application/pdf' }); return res.end(readFileSync(path.join(ROOT, 'test/fixtures/guide.pdf'))); }
     if (req.url === '/old') { res.writeHead(301, { location: '/services' }); return res.end(); }
     const html = pages[req.url.split('?')[0]];
     if (!html) { res.writeHead(404); return res.end('nope'); }
@@ -36,7 +37,8 @@ after(() => { proc?.kill(); site?.close(); rmSync(dataDir, { recursive: true, fo
 function client() {
   let cookie = '';
   return async (p, body, method) => {
-    const r = await fetch(BASE + p, { method: method || (body === undefined ? 'GET' : 'POST'), headers: { cookie, 'content-type': 'application/json', origin: BASE }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const raw = Buffer.isBuffer(body);
+    const r = await fetch(BASE + p, { method: method || (body === undefined ? 'GET' : 'POST'), headers: { cookie, 'content-type': raw ? 'application/pdf' : 'application/json', origin: BASE }, body: body === undefined ? undefined : raw ? body : JSON.stringify(body) });
     const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0];
     return { status: r.status, body: await r.json().catch(() => null) };
   };
@@ -113,3 +115,19 @@ test('topics: one per organisation, answers only use the chosen one plus general
   assert.equal((await a('/api/knowledge/text', { title: 'x', text: 'gone topic', topic: kuwa.id })).status, 400);
 });
 
+
+test('PDFs: read from a link and from an upload; evidence flag on topics', async () => {
+  const a = client();
+  await a('/api/signup', { name: 'Pdf', email: 'kn-p@example.com', password: 'correct horse' });
+  const w = await a('/api/knowledge/web', { url: SITE + '/guide.pdf' });
+  assert.equal(w.status, 200, JSON.stringify(w.body)); assert.equal(w.body.title, 'guide');
+  let s = await a('/api/knowledge/search', { q: 'first-line treatment for depression' });
+  assert.match(s.body.passages.map((x) => x.text).join(), /behavioural activation/);
+  const up = await a('/api/knowledge/pdf?title=Uploaded%20guide', readFileSync(path.join(ROOT, 'test/fixtures/guide.pdf')));
+  assert.equal(up.status, 200, JSON.stringify(up.body)); assert.equal(up.body.kind, 'file'); assert.equal(up.body.title, 'Uploaded guide');
+  assert.equal((await a('/api/knowledge/pdf?title=bad', Buffer.from('not a pdf at all'))).status, 422);
+  const t = (await a('/api/knowledge/topics', { name: 'Clinic' })).body;
+  assert.equal(t.evidence, 0);
+  assert.equal((await a(`/api/knowledge/topics/${t.id}`, { evidence: true })).body.evidence, 1);
+  assert.equal((await a('/api/knowledge')).body.topics[0].evidence, 1);
+});
