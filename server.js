@@ -420,46 +420,65 @@ async function aiProxy(req, res, u) {
   // Cancel the call to Anthropic only if the browser goes away before we finish (not when the request body ends).
   const ctrl = new AbortController();
   res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
-  const headTimer = setTimeout(() => ctrl.abort(), 45000);
-  let up;
-  try {
-    up = await fetch(AI_URL, {
-      method: 'POST', signal: ctrl.signal,
-      headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model, max_tokens: maxTokens, stream: true, messages: [{ role: 'user', content: prompt }] }),
-    });
-  } catch (e) {
-    clearTimeout(headTimer);
-    console.error('AI request failed', model, e?.name || e);
-    return send(res, 504, { error: e?.name === 'AbortError' ? 'Anthropic did not answer in time. Try again.' : 'Could not reach Anthropic from the server.' });
-  }
-  clearTimeout(headTimer);
-  if (!up.ok || !up.body) {
-    const t = await up.text().catch(() => '');
-    console.error('AI error', up.status, model, t.slice(0, 300));
-    let why = ''; try { why = JSON.parse(t)?.error?.message || ''; } catch {}
-    if (up.status === 429) return send(res, 429, { error: 'rate_limited' });
-    if (up.status === 529) return send(res, 503, { error: 'Anthropic is busy right now. Try again in a moment.' });
-    const hint = up.status === 401 ? ' Check ANTHROPIC_API_KEY in Render.' : up.status === 404 ? ` The model "${model}" is not available to this key; set CUE_AI_MODEL / CUE_AI_FAST_MODEL in Render.` : '';
-    return send(res, 502, { error: `Anthropic refused the request (HTTP ${up.status})${why ? ': ' + why.slice(0, 200) : ''}.${hint}` });
-  }
-  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
-  const dec = new TextDecoder(); let buf = '';
-  try {
-    for await (const chunk of up.body) {
-      buf += dec.decode(chunk, { stream: true });
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        if (!line.startsWith('data:')) continue;
-        try {
-          const ev = JSON.parse(line.slice(5));
-          if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') res.write(ev.delta.text);
-        } catch { /* ignore keep-alives */ }
-      }
+  let sent = false;
+  // One attempt: stream text to the browser as it arrives. Headers are only sent once the first
+  // words arrive, so if nothing comes back we can still answer with a clear error instead.
+  async function attempt(tokens) {
+    let up;
+    const headTimer = setTimeout(() => ctrl.abort(), 45000);
+    try {
+      up = await fetch(AI_URL, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'content-type': 'application/json', 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model, max_tokens: tokens, stream: true, messages: [{ role: 'user', content: prompt }] }),
+      });
+    } catch (e) {
+      clearTimeout(headTimer);
+      console.error('AI request failed', model, e?.name || e);
+      return { fail: [504, e?.name === 'AbortError' ? 'Anthropic did not answer in time. Try again.' : 'Could not reach Anthropic from the server.'] };
     }
-  } catch { /* client went away */ }
-  res.end();
+    clearTimeout(headTimer);
+    if (!up.ok || !up.body) {
+      const t = await up.text().catch(() => '');
+      console.error('AI error', up.status, model, t.slice(0, 300));
+      let why = ''; try { why = JSON.parse(t)?.error?.message || ''; } catch {}
+      if (up.status === 429) return { fail: [429, 'rate_limited'] };
+      if (up.status === 529) return { fail: [503, 'Anthropic is busy right now. Try again in a moment.'] };
+      const hint = up.status === 401 ? ' Check ANTHROPIC_API_KEY in Render.' : up.status === 404 ? ` The model "${model}" is not available to this key; set CUE_AI_MODEL / CUE_AI_FAST_MODEL in Render.` : '';
+      return { fail: [502, `Anthropic refused the request (HTTP ${up.status})${why ? ': ' + why.slice(0, 200) : ''}.${hint}`] };
+    }
+    const dec = new TextDecoder(); let buf = '', got = 0, stop = '', err = '';
+    const kinds = new Set();
+    try {
+      for await (const chunk of up.body) {
+        buf += dec.decode(chunk, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+          if (!line.startsWith('data:')) continue;
+          let ev; try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+          if (ev.type === 'content_block_start') kinds.add(ev.content_block?.type);
+          else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
+            if (!sent) { sent = true; res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); }
+            res.write(ev.delta.text); got += ev.delta.text.length;
+          } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) stop = ev.delta.stop_reason;
+          else if (ev.type === 'error') err = ev.error?.message || ev.error?.type || 'error';
+        }
+      }
+    } catch (e) { if (ctrl.signal.aborted) return { gone: true }; err = err || 'the connection to Anthropic dropped'; }
+    if (got) return { ok: true };
+    console.error('AI empty answer', model, { stop, err, blocks: [...kinds], tokens });
+    return { empty: true, stop, err, kinds };
+  }
+  let r = await attempt(maxTokens);
+  // Nothing written because the model used its room on other output first: try once more with more room.
+  if (r.empty && !r.err && r.stop !== 'refusal') r = await attempt(4000);
+  if (r.gone || sent) { res.end(); return; }
+  if (r.fail) return send(res, r.fail[0], { error: r.fail[1] });
+  const why = r.err ? `Anthropic stopped with an error: ${String(r.err).slice(0, 160)}. Try again in a moment.`
+    : r.stop === 'refusal' ? 'Claude declined to answer this one.'
+    : `The assistant sent back an empty answer (model ${model}, stop: ${r.stop || 'unknown'}${r.kinds?.size ? ', got ' + [...r.kinds].join('/') : ''}). If this keeps happening, set CUE_AI_FAST_MODEL in Render to another model, for example claude-sonnet-5-5.`;
+  return send(res, 502, { error: why });
 }
 
 /* ---------- static files ---------- */
