@@ -139,6 +139,7 @@ select{width:100%;font-size:16px;border:1px solid var(--line);border-radius:8px;
 .cvlive{font-size:14px;line-height:1.45;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px 10px;min-height:64px;max-height:140px;overflow:auto;color:var(--mute)}
 .cvlive b{color:var(--ink);font-weight:600}
 .cvlive .me{color:var(--mute)}.cvlive .them{color:var(--ink)}.cvlive em{font-style:normal;font-size:12px;font-weight:700;border-radius:4px;padding:0 4px;margin-right:4px}.cvlive .me em{background:var(--line);color:var(--mute)}.cvlive .them em{background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--ink)}
+.cvlive .tr{display:block;color:var(--ink);font-style:italic;margin:2px 0 6px;padding-left:8px;border-left:2px solid var(--red)}
 .cvhist{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .cvhist button{text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px 10px;cursor:pointer;min-height:44px;font-size:14px}
 .cvhist button span{display:block;color:var(--mute);font-size:13px}
@@ -249,6 +250,10 @@ body{overflow:auto}
       <div class="cvlive" id="cvLive" aria-live="polite">Nothing yet. Press Start listening.</div>
       <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="text" id="cvAsk" placeholder="Or type a question" aria-label="Type a question"><button class="btn" id="cvAskGo">Answer</button></div>
       <p class="msg" id="cvMsg" hidden></p>
+      <div class="grp">Language</div>
+      <div class="fld"><label for="cvLang">Show answers in</label><select id="cvLang"><option value="">The language of the question</option><option>English</option><option>Kiswahili</option><option>French</option><option>Spanish</option><option>Portuguese</option><option>Arabic</option><option>Amharic</option><option>Somali</option><option>Oromo</option><option>Luganda</option><option>Kinyarwanda</option><option>Hausa</option><option>Yoruba</option><option>Igbo</option><option>isiZulu</option><option>Afrikaans</option><option>German</option><option>Italian</option><option>Dutch</option><option>Polish</option><option>Turkish</option><option>Russian</option><option>Ukrainian</option><option>Hindi</option><option>Bengali</option><option>Urdu</option><option>Tamil</option><option>Indonesian</option><option>Malay</option><option>Filipino</option><option>Vietnamese</option><option>Thai</option><option>Chinese (Simplified)</option><option>Chinese (Traditional)</option><option>Japanese</option><option>Korean</option><option>Hebrew</option><option>Greek</option><option>Swedish</option></select></div>
+      <label class="tog"><input type="checkbox" id="cvTr"> Translate what other people say into this language</label>
+      <p class="hint" style="margin-top:0">Set Voice follow → Language (in Prompter settings) to the language people will speak, so SomaPrompt can hear them. Questions in any language are translated and answered in the language you pick here.</p>
       <div class="fld"><label for="cvLen">Length</label><select id="cvLen"><option value="short">Short, about 20 seconds</option><option value="medium">Medium, about 45 seconds</option><option value="long">Long, about 90 seconds</option></select></div>
       <div class="fld"><label for="cvTone">Tone</label><select id="cvTone"><option value="conversational">Conversational</option><option value="professional">Professional</option><option value="simple">Simple and clear</option></select></div>
       <div class="grp">About you and your key messages</div>
@@ -266,6 +271,8 @@ body{overflow:auto}
         <button class="btn" data-k="cues">Add delivery cues</button>
         <button class="btn" data-k="short">Cut to 60 seconds</button>
       </div>
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap"><select id="trLang" aria-label="Translate the script into"><option>English</option><option>Kiswahili</option><option>French</option><option>Spanish</option><option>Portuguese</option><option>Arabic</option><option>Amharic</option><option>Somali</option><option>Oromo</option><option>Luganda</option><option>Kinyarwanda</option><option>Hausa</option><option>Yoruba</option><option>Igbo</option><option>isiZulu</option><option>Afrikaans</option><option>German</option><option>Italian</option><option>Dutch</option><option>Polish</option><option>Turkish</option><option>Russian</option><option>Ukrainian</option><option>Hindi</option><option>Bengali</option><option>Urdu</option><option>Tamil</option><option>Indonesian</option><option>Malay</option><option>Filipino</option><option>Vietnamese</option><option>Thai</option><option>Chinese (Simplified)</option><option>Chinese (Traditional)</option><option>Japanese</option><option>Korean</option><option>Hebrew</option><option>Greek</option><option>Swedish</option></select><button class="btn" id="trGo">Translate script</button></div>
+      <p class="hint" style="margin:4px 0 0">Makes a translated copy and keeps your cues, stressed words, sections and speaker names.</p>
       <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="aiAsk" placeholder="Ask for a change, or describe a script to draft" aria-label="Ask the assistant"><button class="btn" id="aiGo">Go</button></div>
       <div class="preview" id="aiOut" hidden></div>
       <div class="row" id="aiAct" hidden style="margin-top:8px"><button class="btn red" id="aiUse">Use this version</button><button class="btn ghost" id="aiDrop">Discard</button></div>
@@ -410,7 +417,7 @@ const sample=[
  {id:'s1',scope:'me',title:'Quarterly update, opening',body:"Good morning, everyone, and thank you for joining.\n\nThis quarter we set out to do three things: ship the new onboarding, cut support wait times in half, and open our first office in Nairobi. [PAUSE]\n\nI'm glad to say we did *all three*.\n\nOnboarding went live in September. Since then, new teams reach their first finished project in two days instead of five.\n\nSupport wait times fell from eleven minutes to four. That is the work of a team that grew by only two people. [LOOK AT CAMERA]\n\nAnd last month we opened the doors in Nairobi, with fourteen colleagues who are already serving customers across East Africa.\n\nIn the next twenty minutes I'll walk you through what worked, what didn't, and where we go next. [CLICK, SLIDE 2]\n\nLet's start with the numbers."},
  {id:'s2',scope:'me',title:'Product video intro',body:"Meet SomaPrompt. [SMILE]\n\nA teleprompter that lives in your browser.\n\nPaste your script, press play, and look straight into the lens while your words roll past at exactly your pace.\n\nMirror it for glass rigs. Drive it from your phone. *No installs.*\n\n[PAUSE]\n\nJust you, your message, and the camera."}
 ];
-const defSet={vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
+const defSet={cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
 let st;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -751,7 +758,7 @@ function qExtract(t){
 }
 const cvMsg=t=>flash('cvMsg',t);
 function cvRenderLive(){
-  const last=cvLines.slice(-4).map(l=>vid.has()&&l.who?`<span class="${l.who==='me'?'me':'them'}"><em>${l.who==='me'?'You':'Them'}</em>${esc(l.t)}</span>`:esc(l.t)).join(' ');
+  const last=cvLines.slice(-4).map(l=>(vid.has()&&l.who?`<span class="${l.who==='me'?'me':'them'}"><em>${l.who==='me'?'You':'Them'}</em>${esc(l.t)}</span>`:esc(l.t))+(l.tr?`<span class="tr">${esc(l.tr)}</span>`:'')).join(' ');
   $('cvLive').innerHTML=(last||cvPartialText)?`${last} <b>${esc(cvPartialText)}</b>`:(cvOn?'Listening…':'Nothing yet. Press Start listening.');
   $('cvLive').scrollTop=1e6;
 }
@@ -759,7 +766,8 @@ function cvPartial(text){vid.mark();cvPartialText=text;cvRenderLive();if(cvTimer
 function cvFinal(text){
   text=String(text||'').trim();cvPartialText='';if(!text)return;
   const who=vid.who();
-  cvLines.push({t:text,at:Date.now(),who});if(cvLines.length>60)cvLines.shift();
+  const line={t:text,at:Date.now(),who};cvLines.push(line);if(cvLines.length>60)cvLines.shift();
+  if(!(who==='me'&&vid.filtering()))cvTranslate(line);
   if(who==='me'&&vid.filtering()){
     // You are speaking: don't treat your words as a question, and if you have started answering, hold back.
     if(cvTimer){clearTimeout(cvTimer);cvTimer=null}
@@ -797,7 +805,8 @@ async function cvAnswer(q,kind){
   cvMsg('');cvAway=false;cvCtrl?.abort();cvCtrl=new AbortController();cvBusy=true;clearTimeout(cvTimer);cvTimer=null;
   cvBuf='';stop();pos=target=0;wc=0;elapsed=0;
   const brief=($('cvBrief').value||'').trim();
-  const lang=$('vlang').selectedOptions[0]?.textContent||'';
+  const lang=st.set.cvLang||$('vlang').selectedOptions[0]?.textContent||'';
+  const trLine=st.set.cvLang?`\nIf what was said is not in ${st.set.cvLang}, start with one line exactly like this: "[Translation] " followed by what was said, translated into ${st.set.cvLang}. Then a blank line, then the answer.`:'';
   const prompt=`You help a speaker answer questions live, in a conversation. They glance at your words on a teleprompter while speaking, so write only what they can say out loud.
 
 About the speaker and their key messages:
@@ -809,7 +818,7 @@ Conversation so far, most recent last (speakers are not labelled, and recognitio
 ${kind==='comment'?'The comment to respond to now':'The question to answer now'}: "${q}"
 
 ${kind==='comment'?'This is a comment, not a question. Write a suggested reply that first acknowledges the point fairly in your own words, then gives the speaker\'s view (agreeing, adding to it, or politely seeing it differently, with reasons), and, if it fits, ends with one short follow-up question they could ask back. Aim for':'Write a suggested answer of'} about ${CV_WORDS[st.set.cvLen]||115} words, in the first person, ${CV_TONE[st.set.cvTone]||CV_TONE.conversational}, ${/^(\s*|Same as this device)$/.test(lang)?'in the language the question was asked in':'in '+lang}.
-Format exactly: first a one-sentence opening line they can say immediately. Then 2 to 4 short points, each its own paragraph starting with "• ", separated by blank lines. Short sentences that are easy to say.
+Format exactly:${trLine} First a one-sentence opening line they can say immediately. Then 2 to 4 short points, each its own paragraph starting with "• ", separated by blank lines. Short sentences that are easy to say.
 Use the speaker's details only where they fit. Never invent facts, figures, names or experiences about the speaker; where a specific example from them would help, write a short placeholder in square brackets, like [your example]. Balanced on contested topics. No headings, no preamble, no closing remarks about the answer.`;
   cvShow((kind==='comment'?'Comment: ':'')+q,'');$('badge').hidden=false;$('badge').textContent=kind==='comment'?'Writing a suggested reply…':'Writing a suggested answer…';const shown=(kind==='comment'?'Comment: ':'')+q;
   let text='',timedOut=false;const t0=Date.now(),ctrl=cvCtrl;
@@ -866,6 +875,7 @@ async function cvOffReason(){
   return {t:'This browser is using an older copy of SomaPrompt. Press Ctrl+Shift+R (Cmd+Shift+R on a Mac) to load the latest version.'};
 }
 function initConvo(){
+  $('cvLang').value=st.set.cvLang||'';$('cvTr').checked=!!st.set.cvTr;$('cvTr').disabled=!st.set.cvLang;$('trLang').value=st.set.trLang||'Kiswahili';
   $('cvAuto').checked=st.set.cvAuto;$('cvCom').checked=st.set.cvCom;$('cvLen').value=st.set.cvLen;$('cvTone').value=st.set.cvTone;
   try{$('cvBrief').value=localStorage.getItem('cue-cv-brief')||''}catch(e){}
   if(!ask){
@@ -892,6 +902,60 @@ $('cvTone').onchange=e=>{st.set.cvTone=e.target.value;saveSet()};
 $('cvBrief').oninput=e=>{try{localStorage.setItem('cue-cv-brief',e.target.value)}catch(err){}};
 $('cvHist').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const h=cvHist[+b.dataset.i];if(!h)return;cvShown=+b.dataset.i;cvRenderHist();stop();pos=target=0;wc=0;cvAway=false;cvShow(h.q,h.a)});
 
+
+
+/* ---------- translation ---------- */
+// Live: translate what other people say into your chosen language, one line at a time, in order.
+let trQueue=Promise.resolve();
+function cvTranslate(line){
+  if(!st.set.cvTr||!st.set.cvLang||!ask)return;
+  const to=st.set.cvLang;
+  trQueue=trQueue.then(async()=>{
+    try{
+      const r=await ask(`Translate the text below into ${to}. It is speech heard by a microphone, so it may lack punctuation or contain small recognition errors; translate the meaning naturally. If it is already in ${to}, reply with exactly: SAME. Reply with the translation only.\n\nText: """${line.t}"""`,{cache:false,modelTier:'quick',maxTokens:300});
+      const t=(r.text||'').trim().replace(/^"+|"+$/g,'');
+      if(t&&t!=='SAME'){line.tr=t;cvRenderLive();
+        // A question in another language: our question spotter is English/Kiswahili, so check the translation too.
+        if(st.set.cvAuto&&cvOn&&!cvBusy&&Date.now()-cvLastAns>6000&&looksLikeQ(t)&&!looksLikeQ(line.t)&&Date.now()-line.at<8000){clearTimeout(cvTimer);cvTimer=setTimeout(()=>{cvTimer=null;if(!cvBusy)cvAnswer(line.t,'question')},900)}
+      }
+    }catch(e){}
+  });
+}
+$('cvLang').onchange=e=>{st.set.cvLang=e.target.value;$('cvTr').disabled=!st.set.cvLang;saveSet()};
+$('cvTr').onchange=e=>{st.set.cvTr=e.target.checked;saveSet()};
+
+// Scripts: make a translated copy, keeping SomaPrompt's markup.
+$('trLang').onchange=e=>{st.set.trLang=e.target.value;saveSet()};
+$('trGo').onclick=async()=>{
+  if(!ask)return;const src=cur();const body=(src?.body||'').trim();const to=$('trLang').value;
+  if(!body){flash('aiMsg','The script is empty, so there is nothing to translate.');return}
+  aiCtrl?.abort();aiCtrl=new AbortController();
+  $('aiOut').hidden=false;$('aiOut').textContent='Translating…';$('aiAct').hidden=true;flash('aiMsg','');
+  document.querySelectorAll('#aiChips .btn,#aiGo,#trGo').forEach(b=>b.disabled=true);
+  let text='';
+  try{
+    const r=await ask(`Translate this teleprompter script into ${to}, naturally, as a fluent speaker would say it out loud. Keep its markup exactly:
+- words in square brackets like [PAUSE] are delivery cues: translate them into ${to} but keep the brackets
+- *single stars* mark stressed words: keep the stars around the translated words
+- lines starting with "# " are section titles: keep "# " and translate the title
+- speaker labels in capitals at the start of a line, like "ANNA:", stay exactly as they are
+- keep the blank lines between paragraphs
+Reply with the translated script only.
+
+Script:
+"""
+${body}
+"""`,{signal:aiCtrl.signal,cache:false,onText:({text:t})=>{text=t;$('aiOut').textContent=t||'Translating…'}});
+    text=(r.text||text).trim().replace(/^"""|"""$/g,'').trim();
+    if(!text)throw new Error('empty');
+    const s={id:newId(),scope:'me',title:`${src.title||'Script'} (${to})`,body:text,updated:Date.now()};
+    st.scripts.push(s);pickScript(s.id);persist(s,true);
+    flash('aiMsg','');$('aiOut').hidden=false;$('aiOut').textContent=`Translated copy “${s.title}” created and opened. The original is unchanged.`;
+  }catch(e){
+    if(e?.name==='AbortError')return;
+    $('aiOut').hidden=true;flash('aiMsg',e?.message&&e.message!=='empty'&&e.message!=='Error'?e.message:'Could not translate the script. Try again.');
+  }finally{document.querySelectorAll('#aiChips .btn,#aiGo,#trGo').forEach(b=>b.disabled=false)}
+};
 
 /* ---------- voice recognition: tell your voice from other people's ---------- */
 // A voice print is the average spectral shape (12 cepstral coefficients) plus typical pitch of your voiced speech.

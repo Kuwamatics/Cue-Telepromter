@@ -392,8 +392,9 @@ async function takesApi(req, res, url, u) {
 /* ---------- AI proxy (streams plain text) ---------- */
 async function aiProxy(req, res, u) {
   if (!AI_KEY) return send(res, 503, { error: 'The script assistant is not set up on this server.' });
-  if (!allow('ai:' + u.id, 60, 3600e3)) return send(res, 429, { error: 'rate_limited' });
   const b = await readJson(req);
+  // Live answers and translations are many small requests; full script edits are fewer and larger.
+  if (!allow((b.fast ? 'aif:' : 'ai:') + u.id, b.fast ? 600 : 60, 3600e3)) return send(res, 429, { error: 'rate_limited' });
   const prompt = String(b.prompt || '');
   if (!prompt || prompt.length > 60000) return send(res, 400, { error: 'Prompt missing or too long.' });
   const model = b.fast ? AI_FAST_MODEL : AI_MODEL;
