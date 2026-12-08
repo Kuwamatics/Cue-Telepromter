@@ -14,7 +14,13 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(DIR, 'public');
 const PORT = +process.env.PORT || 8080;
 const DATA = process.env.CUE_DATA || path.join(DIR, 'data');
-const AI_KEY = process.env.ANTHROPIC_API_KEY || '';
+// Forgive common paste mistakes: spaces, line breaks, quotes, or the whole "NAME=value" line.
+const AI_KEY = (process.env.ANTHROPIC_API_KEY || '').replace(/^\s*(export\s+)?ANTHROPIC_API_KEY\s*=\s*/, '').replace(/^Bearer\s+/i, '').replace(/[\s"'`]/g, '');
+function keyShape(k) {
+  if (!k) return 'missing';
+  const ok = /^sk-ant-api\d\d-[A-Za-z0-9_-]{80,}$/.test(k);
+  return `${k.slice(0, 13)}…${k.slice(-4)}, ${k.length} characters${ok ? '' : ' (this does not look like an Anthropic API key; they start with sk-ant-api and are about 108 characters)'}`;
+}
 const AI_MODEL = process.env.CUE_AI_MODEL || 'claude-sonnet-5-5';
 // Live conversation answers use a faster model.
 const AI_FAST_MODEL = process.env.CUE_AI_FAST_MODEL || 'claude-haiku-5-5';
@@ -588,6 +594,7 @@ setInterval(() => {
 server.listen(PORT, () => {
   console.log(`SomaPrompt is running on http://localhost:${PORT}`);
   console.log(`Data: ${DATA} · AI assistant: ${AI_KEY ? 'on (' + AI_MODEL + ', live answers ' + AI_FAST_MODEL + ')' : 'off (set ANTHROPIC_API_KEY)'}`);
+  if (AI_KEY) console.log(`API key: ${keyShape(AI_KEY)}`);
 });
 
 const shutdown = () => { server.close(); for (const c of conns) c.ws.close(1001); try { db.close(); } catch {} process.exit(0); };
