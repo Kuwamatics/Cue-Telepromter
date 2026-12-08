@@ -249,6 +249,8 @@
           };
           rec.onerror = (e) => {
             if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { want = false; if (!started) reject({ code: 'not_granted' }); emit(state, { state: 'idle', reason: 'not_granted' }); }
+            // The microphone is taken, usually by a phone or video call on this device.
+            else if (e.error === 'audio-capture') { want = false; if (!started) reject({ code: 'mic_busy' }); emit(state, { state: 'idle', reason: 'mic_busy' }); }
           };
           rec.onend = () => { if (want) { try { rec.start(); return; } catch {} } emit(state, { state: 'idle', reason: 'stopped' }); };
           try { rec.start(); } catch (e) { reject({ code: 'dismissed', message: e.message }); }

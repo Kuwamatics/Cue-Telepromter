@@ -49,6 +49,26 @@ button,input,select,textarea{font:inherit;color:inherit}
 .kni .btn{min-height:32px;padding:4px 10px;font-size:13px}
 .knhits{display:flex;flex-direction:column;gap:6px;margin-top:6px}.knhits div{font-size:13px;border-left:3px solid var(--red);padding:2px 0 2px 8px;white-space:pre-wrap;max-height:9em;overflow:auto}.knhits small{display:block;color:var(--mute)}
 .tog>input{flex:none}
+.mobonly{display:none}
+.call{position:fixed;inset:0;z-index:50;background:#000;color:#fff;display:flex;flex-direction:column;font-family:inherit}
+.call[hidden]{display:none}
+.callTop{display:flex;gap:6px;align-items:center;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;border-bottom:1px solid #222;flex-wrap:wrap}
+.callTop b{font-size:16px;margin-right:auto}
+.call .chip{all:unset;box-sizing:border-box;min-height:40px;padding:8px 12px;border-radius:999px;border:1px solid #333;background:#111;color:#fff;font-size:15px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.call .chip:focus-visible{outline:2px solid var(--red)}
+.call .chip.on{background:var(--red);border-color:var(--red)}
+.call select{min-height:40px;max-width:44vw;background:#111;color:#fff;border:1px solid #333;border-radius:999px;padding:4px 10px;font-size:15px}
+.callAns{flex:1;overflow:auto;padding:16px 18px 24px;font-size:var(--callfs,26px);line-height:1.32;font-weight:650;-webkit-overflow-scrolling:touch}
+.callAns .q{color:var(--red);font-size:.62em;font-weight:700;margin:0 0 .5em}
+.callAns p{margin:0 0 .6em}.callAns .src{font-size:.5em;font-weight:500;color:#aaa;margin:0 0 .3em}
+.callAns .n{font-size:.55em;vertical-align:super;color:var(--red);font-weight:700;margin-left:.15em}
+.callAns .wait{color:#aaa}.callHint{color:#aaa;font-size:18px;font-weight:500}
+.callMsg{margin:0;padding:10px 14px;background:#3a1010;color:#fff;font-size:15px}
+.callBar{border-top:1px solid #222;padding:8px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;background:#0b0b0b}
+.callRow{display:flex;gap:8px;align-items:flex-end}
+.callRow textarea{flex:1;min-height:48px;max-height:30vh;resize:none;font-size:17px;padding:12px;border-radius:14px;background:#151515;color:#fff;border:1px solid #333;font-family:inherit}
+.callRow .btn{min-height:48px;font-size:17px;padding:0 18px}
+.callRow2{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .text .sech.src~p{font-size:.42em;line-height:1.35;opacity:.75;margin-bottom:.4em}
 .tip{display:none}.tips .tip{display:block}.tips .tip[hidden]{display:none}
 .brand{display:flex;align-items:center;gap:10px;padding:18px 18px 10px}
@@ -193,7 +213,7 @@ details.more summary::before{content:"";width:0;height:0;border:5px solid transp
 .rbar{height:6px;background:#2a2a2a;border-radius:3px;margin-top:10px;overflow:hidden}.rbar i{display:block;height:100%;background:var(--red);width:0}
 .pad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pad .big{grid-column:1/-1;min-height:120px;font-size:26px}
-@media(max-width:760px){
+@media(max-width:760px){.mobonly{display:inline-flex}
 body{overflow:auto}
 .app{grid-template-columns:1fr;grid-template-rows:62vh auto;height:auto}
 .stage{order:-1;height:62vh}
@@ -260,7 +280,7 @@ body{overflow:auto}
       <p class="hint tip" style="margin-top:0">SomaPrompt listens, notices when someone asks you a question or makes a comment, and shows a suggested response on the prompter: an opening line you can say straight away, then a few key points. Press Respond to this (or A) any time for whatever was just said.</p>
       <p class="msg" id="cvOff" hidden style="color:var(--ink);background:color-mix(in srgb,var(--red) 10%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);border-radius:8px;padding:10px 12px;margin:0 0 10px;font-size:14px"></p>
       <div class="fld" id="cvTopicRow" hidden><label for="cvTopic">Topic</label><select id="cvTopic"></select></div>
-      <div class="row"><button class="btn red" id="cvGo">Start listening</button><button class="btn" id="cvNow" title="Keyboard: A">Respond to this</button></div>
+      <div class="row"><button class="btn red" id="cvGo">Start listening</button><button class="btn" id="cvNow" title="Keyboard: A">Respond to this</button><button class="btn" id="callOpen" title="Big, one-handed answers for phone and video calls">Call mode</button></div>
       <label class="tog"><input type="checkbox" id="cvAuto"> Answer automatically when I hear a question</label>
       <label class="tog"><input type="checkbox" id="cvCom"> Also suggest replies to comments, after a pause</label>
       <div class="grp">Your voice</div>
@@ -444,6 +464,7 @@ body{overflow:auto}
       <button class="btn" id="camBtn" title="Show yourself behind the text">Camera</button>
       <button class="btn" id="voice" hidden title="Scroll as you speak">Follow my voice</button>
       <button class="btn" id="cvBtn" title="Listen for questions and suggest answers">Conversation</button>
+      <button class="btn mobonly" id="callOpen2" title="Big, one-handed answers for phone and video calls">Call mode</button>
       <button class="btn" id="reset">Top</button>
       <select class="secsel" id="secSel" aria-label="Jump to section" hidden></select>
       <button class="btn" id="slow" aria-label="Slower">−</button>
@@ -782,7 +803,8 @@ async function initVoice(){
   $('voice').hidden=false;
   dict.onPartial(({text})=>{if(cvOn)return cvPartial(text);lastHeard=Date.now();match(heard+' '+text)});
   dict.onFinal(({text})=>{if(cvOn)return cvFinal(text);lastHeard=Date.now();heard=(heard+' '+text).slice(-400);match(heard)});
-  dict.onState(({state})=>{
+  dict.onState(({state,reason})=>{
+    if(reason==='mic_busy'&&(cvWant||cvOn)){cvMsg(MIC_BUSY);call.msg(MIC_BUSY)}
     if(cvWant||cvOn){cvState(state);return}
     voiceOn=state==='listening';$('voice').classList.toggle('on',voiceOn);$('voice').textContent=voiceOn?'Listening…':'Follow my voice';
     $('badge').hidden=!voiceOn;$('badge').textContent='Voice follow is on';setLive();if(voiceOn)loop();
@@ -816,6 +838,103 @@ async function assist(kind,extra){
     if(aiText)$('aiAct').hidden=false;
   }finally{document.querySelectorAll('#aiChips .btn,#aiGo').forEach(b=>b.disabled=false)}
 }
+/* ---------- call mode: big one-handed answers on a phone during a call ---------- */
+const call=(()=>{
+  let open=false,lock=null,lastQ='',lastA='',pip=null;
+  const el=id=>document.getElementById(id);
+  const strip=t=>String(t||'');
+  function render(){
+    const box=el('callAns');if(!box)return;
+    if(!lastQ){return}
+    const parts=lastA?lastA.split(/\n{2,}/):[];
+    let src=false;const html=[`<p class="q">${esc(lastQ)}</p>`];
+    if(!lastA)html.push('<p class="wait">Thinking of an answer…</p>');
+    for(const p of parts){
+      if(/^#\s*sources\s*$/i.test(p.trim())){src=true;html.push('<p class="src" style="color:var(--red);font-weight:700">Sources</p>');continue}
+      if(src){for(const l of p.split('\n'))if(l.trim())html.push(`<p class="src">${esc(l.replace(/^\[(\d+)\]\s*/,'$1. '))}</p>`);continue}
+      if(/^\[No answer\]/.test(p)){html.push(`<p style="color:#ff8a8a">${esc(p.replace(/^\[No answer\]\s*/,''))}</p>`);continue}
+      html.push(`<p>${esc(p.replace(/^#\s*/,'')).replace(/\[(\d+)\]/g,'<span class="n">$1</span>').replace(/\[([^\]]{1,40})\]/g,'')}</p>`);
+    }
+    box.innerHTML=html.join('');
+  }
+  function show(q,a){lastQ=q;lastA=a||'';if(open){render();if(!a)el('callAns').scrollTop=0}if(pip)pip.dirty=true}
+  function msg(t){const m=el('callMsg');if(!m)return;m.textContent=t||'';m.hidden=!t;if(t)setTimeout(()=>{if(m.textContent===t)m.hidden=true},12000)}
+  async function wake(){try{if(open&&'wakeLock' in navigator&&document.visibilityState==='visible')lock=await navigator.wakeLock.request('screen')}catch(e){}}
+  function depthUi(){const d=st.set.cvDepth||'auto';el('callDepth').textContent=d==='deep'?'Deep':d==='quick'?'Quick':'Auto';el('callDepth').classList.toggle('on',d==='deep')}
+  function topicUi(){const src=el('cvTopic'),dst=el('callTopic');if(!src||!dst)return;dst.innerHTML=src.innerHTML;dst.value=src.value;dst.hidden=!el('cvTopicRow')||el('cvTopicRow').hidden}
+  function micUi(){const b=el('callMic');b.textContent=cvOn?'Listening…':'Listen';b.classList.toggle('on',cvOn)}
+  function setFs(d){st.set.callFs=Math.max(16,Math.min(48,(st.set.callFs||26)+d));saveSet();el('call').style.setProperty('--callfs',st.set.callFs+'px')}
+  function grow(){const t=el('callQ');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,innerHeight*.3)+'px'}
+  function go(){const v=el('callQ').value.trim();if(!v){el('callQ').focus();return}el('callQ').value='';grow();el('callQ').blur();msg('');cvAnswer.typed=true;cvAnswer(v)}
+  function openIt(){
+    open=true;el('call').hidden=false;el('call').style.setProperty('--callfs',(st.set.callFs||26)+'px');
+    depthUi();topicUi();micUi();render();wake();floatPrep();
+    try{history.pushState({call:1},'','#call')}catch(e){}
+  }
+  function closeIt(fromPop){
+    open=false;el('call').hidden=true;try{lock?.release()}catch(e){}lock=null;
+    if(!fromPop&&location.hash==='#call')try{history.back()}catch(e){}
+  }
+  /* Float: draw the answer onto a small video and put it in picture-in-picture, which phones keep on top of other apps. */
+  function floatSupported(){const v=document.createElement('video');return !!HTMLCanvasElement.prototype.captureStream&&((document.pictureInPictureEnabled&&v.requestPictureInPicture)||typeof v.webkitSetPresentationMode==='function')}
+  function wrap(ctx,text,w){const out=[];for(const para of text.split('\n')){let line='';for(const word of para.split(/\s+/)){const t=line?line+' '+word:word;if(ctx.measureText(t).width>w&&line){out.push(line);line=word}else line=t}out.push(line)}return out}
+  function draw(){
+    const c=pip.c,x=pip.x,W=c.width,H=c.height;
+    x.fillStyle='#000';x.fillRect(0,0,W,H);
+    const body=(lastA||(lastQ?'Thinking…':'Answers will appear here.')).split(/\n#\s*Sources/i)[0].replace(/\[(\d+)\]/g,'').replace(/^#\s*/gm,'').replace(/\n{2,}/g,'\n');
+    x.font='700 26px system-ui,sans-serif';x.fillStyle='#ff4040';const ql=wrap(x,lastQ||'SomaPrompt',W-40).slice(0,2);
+    ql.forEach((l,i)=>x.fillText(l,20,40+i*32));
+    x.font='700 40px system-ui,sans-serif';x.fillStyle='#fff';
+    const lines=wrap(x,body,W-40),top=40+ql.length*32+18,lh=50,room=H-top-10,total=lines.length*lh;
+    // Long answers scroll slowly, pause at the end, then start again.
+    if(pip.dirty){pip.t0=performance.now();pip.dirty=false}
+    const over=Math.max(0,total-room),el2=(performance.now()-pip.t0)/1000,speed=lh*0.55,cyc=over/speed+6;
+    const t=el2%(cyc+2),off=over?Math.min(over,Math.max(0,(t-2)*speed)):0;
+    x.save();x.beginPath();x.rect(0,top-lh+8,W,room+lh);x.clip();
+    lines.forEach((l,i)=>{const y=top+i*lh-off+lh-12;if(y>top-lh&&y<H+lh)x.fillText(l,20,y)});x.restore();
+  }
+  function floatPrep(){
+    if(pip||!floatSupported()){el('callFloat').hidden=!floatSupported();return}
+    const c=document.createElement('canvas');c.width=640;c.height=720;
+    const v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');v.autoplay=true;
+    v.style.cssText='position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;bottom:0;left:0';document.body.appendChild(v);
+    pip={c,x:c.getContext('2d'),v,dirty:true,t0:0,timer:0};draw();
+    v.srcObject=c.captureStream(10);v.play().catch(()=>{});
+    pip.timer=setInterval(()=>{if(pip.active)draw()},100);
+    v.addEventListener('leavepictureinpicture',()=>{pip.active=false;el('callFloat').classList.remove('on');el('callFloat').textContent='Float over call'});
+    v.addEventListener('webkitpresentationmodechanged',()=>{pip.active=v.webkitPresentationMode==='picture-in-picture';el('callFloat').classList.toggle('on',pip.active);el('callFloat').textContent=pip.active?'Floating':'Float over call'});
+    el('callFloat').hidden=false;
+  }
+  async function float(){
+    if(!pip)floatPrep();if(!pip){msg('Floating answers is not supported in this browser. Try Chrome on Android or Safari on iPhone.');return}
+    try{
+      if(pip.active){if(document.pictureInPictureElement)await document.exitPictureInPicture();else pip.v.webkitSetPresentationMode?.('inline');return}
+      pip.active=true;draw();
+      if(pip.v.requestPictureInPicture&&document.pictureInPictureEnabled)await pip.v.requestPictureInPicture();else pip.v.webkitSetPresentationMode('picture-in-picture');
+      el('callFloat').classList.add('on');el('callFloat').textContent='Floating';
+      msg('Answers now float on top. Switch to your call app; new answers appear in the small window.');
+    }catch(e){pip.active=false;msg('Could not float the answers: '+(e.message||'not allowed here')+'. On Android, allow picture-in-picture for your browser in Settings.')}
+  }
+  function init(){
+    // The call screen is further down the page than this script; wait for it.
+    if(!el('call')){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});return}
+    el('callOpen').onclick=openIt;el('callOpen2').onclick=openIt;el('callClose').onclick=()=>closeIt();
+    el('callGo').onclick=go;
+    el('callQ').addEventListener('input',grow);
+    el('callQ').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();go()}});
+    el('callDepth').onclick=()=>{const order=['auto','quick','deep'];st.set.cvDepth=order[(order.indexOf(st.set.cvDepth||'auto')+1)%3];saveSet();if(el('cvDepth'))el('cvDepth').value=st.set.cvDepth;depthUi();msg(st.set.cvDepth==='deep'?'Deep: thinks first, 10 to 40 seconds.':st.set.cvDepth==='quick'?'Quick: answers in seconds.':'Auto: deep only for lists, why and how, and current facts.')};
+    el('callTopic').onchange=e=>{const s2=el('cvTopic');s2.value=e.target.value;s2.dispatchEvent(new Event('change'))};
+    el('callMic').onclick=()=>{cvToggle();setTimeout(micUi,400)};
+    el('callPaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).trim();if(t){el('callQ').value=t;grow();go()}else msg('Nothing to paste. Copy their message first.')}catch(e){el('callQ').focus();msg('Long-press the box and choose Paste.')}};
+    el('callCopy').onclick=async()=>{const t=(lastA||'').split(/\n#\s*Sources/i)[0].replace(/\[(\d+)\]/g,'').trim();if(!t){msg('No answer to copy yet.');return}try{await navigator.clipboard.writeText(t);msg('Answer copied. Paste it into the chat.')}catch(e){msg('Could not copy here.')}};
+    el('callBig').onclick=()=>setFs(2);el('callSmall').onclick=()=>setFs(-2);
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wake();micUi()}});
+    addEventListener('popstate',()=>{if(open&&location.hash!=='#call')closeIt(true)});
+    if(location.hash==='#call')setTimeout(openIt,300);
+    setInterval(()=>{if(open){micUi();topicUi()}},1500);
+  }
+  return {init,show,msg,get open(){return open}};
+})();
 /* ---------- conversation record and summaries ---------- */
 const cvLog=(()=>{
   const KEY='cue-cv-log',MAX=300000;let lines=[],t=0;
@@ -1149,7 +1268,9 @@ function cvArm(){
   if(st.set.cvCom&&cvBuf.split(/\s+/).length>=12)cvTimer=setTimeout(()=>{cvTimer=null;if(!cvBusy)cvAnswer(cvBuf.split(/\s+/).slice(-60).join(' '),'comment')},2600);
 }
 function cvContext(){return cvLines.map(l=>l.t).join(' ').slice(-1800)}
+const MIC_BUSY="Your phone is using the microphone for the call, so SomaPrompt can't listen on this device. Type or paste what they asked instead, or put the call on speaker and listen with SomaPrompt on a laptop or tablet.";
 function cvShow(q,a){
+  call.show(q,a);
   let t=st.scripts.find(x=>x.id==='__convo');
   if(!t){t={id:'__convo',scope:'tmp',title:'Live conversation',body:''};st.scripts.push(t)}
   t.body=`# ${q.replace(/\s+/g,' ').slice(0,160)}\n\n${a||'Thinking of an answer…'}`;
@@ -1240,8 +1361,8 @@ function cvToggle(){
   if(voiceOn){stopVoice()}
   cvWant=true;window.cueSpeechLang=st.set.vlang||'';
   if(vid.has())vid.start().catch(()=>{});
-  showTab('cvSec');
-  dict.start().catch(e=>{cvWant=false;cvMsg(e?.code==='not_granted'?'Microphone access was declined, so SomaPrompt cannot listen. You can still type questions.':'Could not start listening. Try again.')});
+  if(!call.open)showTab('cvSec');
+  dict.start().catch(e=>{cvWant=false;const m=e?.code==='mic_busy'?MIC_BUSY:e?.code==='not_granted'?'Microphone access was declined, so SomaPrompt cannot listen. You can still type questions.':'Could not start listening. Try again.';cvMsg(m);call.msg(m)});
 }
 function cvExit(){if(st.cur==='__convo'&&cvPrev){st.cur=cvPrev;cvPrev=null;renderAll()}}
 async function cvOffReason(){
@@ -1884,11 +2005,32 @@ function boot(data){
   if(OUT){startOutput();return}
   route();extStatus();
   window.claude?.hot?.snapshot?.(()=>st);
-  initCloud();Promise.all([initVoice(),initAI()]).then(initConvo);initRoom();kn.init();cvLog.init();
+  initCloud();Promise.all([initVoice(),initAI()]).then(initConvo);initRoom();kn.init();cvLog.init();call.init();
 }
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??null);
 }
 </script>
+<div id="call" class="call" hidden role="dialog" aria-modal="true" aria-label="Call mode">
+  <header class="callTop">
+    <b>Call mode</b>
+    <select id="callTopic" aria-label="Topic" hidden></select>
+    <button class="chip" id="callDepth" title="How hard to think: Auto, Quick or Deep">Auto</button>
+    <button class="chip" id="callClose">Close</button>
+  </header>
+  <div id="callAns" class="callAns" aria-live="polite"><p class="callHint">Type or paste what the other person asked. The answer appears here in big text.<br><br>Tap <b>Float</b> to keep answers on top of your call app.</p></div>
+  <p id="callMsg" class="callMsg" hidden role="status"></p>
+  <footer class="callBar">
+    <div class="callRow"><textarea id="callQ" rows="1" placeholder="What did they ask?" aria-label="What did they ask?" enterkeyhint="send"></textarea><button class="btn red" id="callGo">Answer</button></div>
+    <div class="callRow2">
+      <button class="chip" id="callFloat" hidden>Float over call</button>
+      <button class="chip" id="callPaste">Paste</button>
+      <button class="chip" id="callMic">Listen</button>
+      <button class="chip" id="callCopy">Copy answer</button>
+      <button class="chip" id="callSmall" aria-label="Smaller text">A−</button>
+      <button class="chip" id="callBig" aria-label="Bigger text">A+</button>
+    </div>
+  </footer>
+</div>
 <script>
 /* Side buttons: one panel at a time, explanations behind "Tips". */
 (function(){
