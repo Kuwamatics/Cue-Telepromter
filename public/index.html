@@ -275,6 +275,10 @@ body{overflow:auto}
       <div class="cvlive" id="cvLive" aria-live="polite">Nothing yet. Press Start listening.</div>
       <div class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="text" id="cvAsk" placeholder="Or type a question" aria-label="Type a question"><button class="btn" id="cvAskGo">Answer</button></div>
       <p class="msg" id="cvMsg" hidden></p>
+      <div class="grp">Conversation record <span id="cvLogN" style="margin-left:auto"></span></div>
+      <p class="hint tip" style="margin-top:0">While listening, SomaPrompt keeps a record of what it hears on this device. Summarize turns it into a summary with key points, next steps and important quotes, saved as a script you can read, edit or copy.</p>
+      <div class="row"><button class="btn" id="cvSum">Summarize with quotes</button><button class="btn ghost" id="cvLogNew">Start a new record</button></div>
+      <p class="msg" id="cvSumMsg" hidden aria-live="polite"></p>
       <div class="grp">Language</div>
       <div class="fld"><label for="cvLang">Show answers in</label><select id="cvLang"><option value="">The language of the question</option><option>English</option><option>Kiswahili</option><option>French</option><option>Spanish</option><option>Portuguese</option><option>Arabic</option><option>Amharic</option><option>Somali</option><option>Oromo</option><option>Luganda</option><option>Kinyarwanda</option><option>Hausa</option><option>Yoruba</option><option>Igbo</option><option>isiZulu</option><option>Afrikaans</option><option>German</option><option>Italian</option><option>Dutch</option><option>Polish</option><option>Turkish</option><option>Russian</option><option>Ukrainian</option><option>Hindi</option><option>Bengali</option><option>Urdu</option><option>Tamil</option><option>Indonesian</option><option>Malay</option><option>Filipino</option><option>Vietnamese</option><option>Thai</option><option>Chinese (Simplified)</option><option>Chinese (Traditional)</option><option>Japanese</option><option>Korean</option><option>Hebrew</option><option>Greek</option><option>Swedish</option></select></div>
       <label class="tog"><input type="checkbox" id="cvTr"> Translate what other people say into this language</label>
@@ -792,6 +796,78 @@ async function assist(kind,extra){
     if(aiText)$('aiAct').hidden=false;
   }finally{document.querySelectorAll('#aiChips .btn,#aiGo').forEach(b=>b.disabled=false)}
 }
+/* ---------- conversation record and summaries ---------- */
+const cvLog=(()=>{
+  const KEY='cue-cv-log',MAX=300000;let lines=[],t=0;
+  try{lines=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){lines=[]}
+  const chars=()=>lines.reduce((a,l)=>a+l.t.length,0);
+  const save=()=>{clearTimeout(t);t=setTimeout(()=>{while(lines.length>1&&chars()>MAX)lines.shift();try{localStorage.setItem(KEY,JSON.stringify(lines))}catch(e){}},600)};
+  const ui=()=>{const n=lines.length,w=lines.reduce((a,l)=>a+l.t.split(/\s+/).length,0);$('cvLogN').textContent=n?`${w.toLocaleString()} words since ${new Date(lines[0].at).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}`:'Empty';$('cvSum').disabled=!n};
+  const hm=ts=>new Date(ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  const label=w=>w==='me'?'You':w==='other'||w==='them'?'Other speaker':'';
+  // Translations are filled in a moment after a line is heard, so keep the same object and save again later.
+  function add(line){lines.push(line);save();ui();setTimeout(save,6000)}
+  function transcript(){
+    let out=lines.map(l=>`[${hm(l.at)}]${label(l.who)?' '+label(l.who)+':':''} ${l.t}${l.tr?` (translation: ${l.tr})`:''}`).join('\n');
+    let cut=false;if(out.length>48000){out=out.slice(-48000);out=out.slice(out.indexOf('\n')+1);cut=true}
+    return {text:out,cut};
+  }
+  const norm=x=>String(x).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  // A quote counts only if its words appear in that order in what was heard (or in a translation of it).
+  function verify(q){
+    const nq=norm(q);if(nq.split(' ').length<3)return null;
+    const hay=lines.map(l=>norm(l.t)+' '+norm(l.tr||'')).join(' ');
+    if(hay.includes(nq))return true;
+    const ws=nq.split(' ');let hit=0;for(let i=0;i+3<=ws.length;i++)if(hay.includes(ws.slice(i,i+3).join(' ')))hit++;
+    return ws.length>=3&&hit/Math.max(1,ws.length-2)>=.8;
+  }
+  async function summarize(){
+    if(!ask){flash('cvSumMsg','Summaries need the assistant. Open your SomaPrompt website, for example app.kuwacue.com, and sign in.');return}
+    if(!lines.length){flash('cvSumMsg','Nothing recorded yet. Start listening first.');return}
+    const {text,cut}=transcript();
+    const lang=st.set.cvLang||'the main language of the conversation';
+    const org=kn.org?.();
+    const prompt=`Summarize this conversation, recorded by speech recognition (expect small recognition errors; speakers are labelled only where known: "You" is the person using the app).${org?` They were speaking for ${org}.`:''}${cut?' The earliest part was trimmed for length.':''}
+
+Transcript:
+"""
+${text}
+"""
+
+Reply with JSON only, no code fences, in exactly this shape:
+{"title":"short title for this conversation","summary":["2 to 4 short paragraphs"],"points":["key points, one sentence each"],"decisions":["decisions made and next steps, with who and when if said; empty if none"],"questions":["questions left open; empty if none"],"quotes":[{"text":"exact words copied from the transcript","who":"You, Other speaker, or a name if one was used","time":"HH:MM from the transcript","why":"a few words on why it matters"}]}
+
+Quotes: 3 to 8 of the most important or striking things said. Copy the words exactly as they appear in the transcript; never reword, merge or invent quotes. Leave out filler and small talk. Write everything except the quotes in ${lang}. Do not invent facts.`;
+    const b=$('cvSum');b.disabled=true;b.textContent='Summarizing…';flash('cvSumMsg',`Reading ${lines.length} lines…`);
+    try{
+      const r=await ask(prompt,{cache:false,maxTokens:3000});
+      let raw=(r.text||'').trim().replace(/^```(?:json)?\s*|\s*```$/g,'');
+      const j=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));
+      const arr=x=>Array.isArray(x)?x.map(v=>typeof v==='string'?v.trim():v).filter(Boolean):[];
+      const quotes=arr(j.quotes).filter(q=>q&&q.text);const kept=quotes.filter(q=>verify(q.text)),dropped=quotes.length-kept.length;
+      const when=new Date(lines[0].at),end=new Date(lines[lines.length-1].at);
+      const parts=[`# Summary`,`${when.toLocaleDateString([], {weekday:'short',day:'numeric',month:'short'})}, ${when.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} to ${end.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}${org?' · '+org:''}`,...arr(j.summary)];
+      if(arr(j.points).length)parts.push('# Key points',...arr(j.points).map(x=>'• '+x));
+      if(kept.length)parts.push('# Important quotes',...kept.map(q=>`“${String(q.text).replace(/^["“”]+|["“”]+$/g,'').trim()}”\n— ${q.who||'Speaker'}${q.time?', '+q.time:''}${q.why?` (${q.why})`:''}`));
+      if(arr(j.decisions).length)parts.push('# Decisions and next steps',...arr(j.decisions).map(x=>'• '+x));
+      if(arr(j.questions).length)parts.push('# Open questions',...arr(j.questions).map(x=>'• '+x));
+      const sc={id:newId(),scope:'me',title:('Summary: '+(j.title||when.toLocaleDateString())).slice(0,120),body:parts.join('\n\n'),updated:Date.now()};
+      st.scripts.push(sc);persist(sc,true);
+      if(cvOn){renderLib();flash('cvSumMsg',`Saved “${sc.title}” in Scripts. Still listening; open it from Scripts when you're ready.`)}
+      else{pickScript(sc.id);flash('cvSumMsg',`Saved “${sc.title}” in Scripts and opened it on the prompter.`)}
+      if(dropped)$('cvSumMsg').textContent+=` ${dropped} quote${dropped>1?'s were':' was'} left out because ${dropped>1?'they':'it'} didn't match what was heard word for word.`;
+    }catch(e){
+      if(e?.name==='AbortError')return;
+      flash('cvSumMsg',e instanceof SyntaxError?'The summary came back in an unexpected form. Try again.':'Could not summarize. '+(e?.message||'Try again.'));
+    }finally{b.disabled=!lines.length;b.textContent='Summarize with quotes'}
+  }
+  function reset(){
+    if(lines.length&&!confirm('Start a new record? The current record is cleared from this device. Summaries you saved stay in Scripts.'))return;
+    lines=[];try{localStorage.removeItem(KEY)}catch(e){}ui();flash('cvSumMsg','Started a new record.');
+  }
+  function init(){$('cvSum').onclick=summarize;$('cvLogNew').onclick=reset;ui()}
+  return {add,init,transcript,verify,size:()=>lines.length};
+})();
 /* ---------- knowledge: websites, notes and files the answers draw on ---------- */
 const kn=(()=>{
   const SRV=/^https?:$/.test(location.protocol)&&!/(^|\.)claude\.ai$/.test(location.hostname);
@@ -914,7 +990,7 @@ const kn=(()=>{
     $('knTry').onclick=tryIt;$('knQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tryIt()}});
     load();
   }
-  return {init,lookup,load,has:()=>SRV&&st.set.knUse!==false&&(!ready||items.length>0||!!curT())};
+  return {init,lookup,load,org:()=>topics.find(x=>x.id===curT())?.name||'',has:()=>SRV&&st.set.knUse!==false&&(!ready||items.length>0||!!curT())};
 })();
 async function initAI(){try{ask=await window.claude?.use?.('sample')}catch(e){}if(ask)$('aiSec').hidden=false}
 
@@ -948,7 +1024,7 @@ function cvPartial(text){vid.mark();cvPartialText=text;cvRenderLive();if(cvTimer
 function cvFinal(text){
   text=String(text||'').trim();cvPartialText='';if(!text)return;
   const who=vid.who();
-  const line={t:text,at:Date.now(),who};cvLines.push(line);if(cvLines.length>60)cvLines.shift();
+  const line={t:text,at:Date.now(),who};cvLines.push(line);if(cvLines.length>60)cvLines.shift();cvLog.add(line);
   if(!(who==='me'&&vid.filtering()))cvTranslate(line);
   if(who==='me'&&vid.filtering()){
     // You are speaking: don't treat your words as a question, and if you have started answering, hold back.
@@ -1692,7 +1768,7 @@ function boot(data){
   if(OUT){startOutput();return}
   route();extStatus();
   window.claude?.hot?.snapshot?.(()=>st);
-  initCloud();Promise.all([initVoice(),initAI()]).then(initConvo);initRoom();kn.init();
+  initCloud();Promise.all([initVoice(),initAI()]).then(initConvo);initRoom();kn.init();cvLog.init();
 }
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??null);
 }
