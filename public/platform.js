@@ -460,7 +460,7 @@
     const side = $('.side'); if (!side || OUTPUT) return;
     const sec = document.createElement('details');
     sec.className = 'sec cue-acct'; sec.id = 'acctSec'; if (!me) sec.open = true;
-    side.insertBefore(sec, $('.note', side));
+    const note = $('.note', side); (note ? note.parentNode : ($('#panes', side) || side)).insertBefore(sec, note);
     renderAccount(sec, me);
     if (me) takesPanel();
   });

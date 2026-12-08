@@ -24,8 +24,24 @@ html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 [hidden]{display:none!important}
-.app{display:grid;grid-template-columns:360px minmax(0,1fr);height:100%}
-.side{display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);overflow:auto}
+.app{display:grid;grid-template-columns:432px minmax(0,1fr);height:100%}
+.side{display:grid;grid-template-columns:72px minmax(0,1fr);background:var(--panel);border-right:1px solid var(--line);overflow:hidden;min-height:0}
+.panes{display:flex;flex-direction:column;overflow:auto;min-height:0;border-left:1px solid var(--line)}
+.rail{display:flex;flex-direction:column;gap:2px;padding:10px 6px;overflow:auto;min-height:0}
+.rail button{all:unset;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;gap:3px;width:60px;padding:8px 2px 7px;border-radius:10px;cursor:pointer;color:var(--mute);font-size:11px;font-weight:600;line-height:1.1;text-align:center;position:relative}
+.rail button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}
+.rail button:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.rail button[aria-current=true]{color:var(--ink);background:color-mix(in srgb,var(--red) 13%,transparent)}
+.rail button[aria-current=true]::before{content:"";position:absolute;left:-6px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--red)}
+.rail button[aria-pressed=true]{color:var(--red)}
+.rail svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rail .sp{flex:1;min-height:8px}
+.rail .dot{position:absolute;top:6px;right:12px;width:8px;height:8px;border-radius:50%;background:var(--red)}
+.panes>.sec{display:none;border-top:0}.panes>.sec.on{display:block}
+.panes>details.sec>summary{pointer-events:none;list-style:none;font-size:18px;font-weight:800;color:var(--ink);letter-spacing:-.01em}
+.panes>details.sec>summary::-webkit-details-marker{display:none}
+.panes>.sec>h2{font-size:18px;font-weight:800;color:var(--ink);letter-spacing:-.01em}
+.tip{display:none}.tips .tip{display:block}.tips .tip[hidden]{display:none}
 .brand{display:flex;align-items:center;gap:10px;padding:18px 18px 10px}
 .brand h1{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.05}
 .sync{margin-left:auto;font-size:13px;color:var(--mute);white-space:nowrap}
@@ -172,7 +188,7 @@ details.more summary::before{content:"";width:0;height:0;border:5px solid transp
 body{overflow:auto}
 .app{grid-template-columns:1fr;grid-template-rows:62vh auto;height:auto}
 .stage{order:-1;height:62vh}
-.side{border-right:0;overflow:visible}
+.side{border-right:0;overflow:visible;grid-template-columns:1fr}.rail{flex-direction:row;overflow-x:auto;position:sticky;top:0;z-index:3;background:var(--panel);border-bottom:1px solid var(--line);padding:6px}.rail .sp{display:none}.rail button[aria-current=true]::before{left:12px;right:12px;top:auto;bottom:-6px;width:auto;height:3px}.panes{overflow:visible;border-left:0}
 .full .app{grid-template-rows:100svh}.full .stage{height:100svh}
 .bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:8px 10px;gap:6px}.bar::-webkit-scrollbar{display:none}
 .bar .btn{flex:none;min-height:42px;padding:0 12px}
@@ -185,9 +201,11 @@ body{overflow:auto}
 <body>
 <div class="app" id="app">
   <aside class="side">
+  <nav class="rail" id="rail" aria-label="Panels"></nav>
+  <div class="panes" id="panes">
     <div class="brand"><span class="tally" aria-hidden="true"></span><h1>SomaPrompt</h1><span class="sync" id="sync">Saved on this device</span></div>
 
-    <div class="sec">
+    <div class="sec" id="scrSec">
       <h2>Scripts</h2>
       <div class="grp">My scripts</div>
       <div class="lib" id="libMe"></div>
@@ -198,14 +216,14 @@ body{overflow:auto}
       <p class="msg" id="libMsg" hidden></p>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="edSec">
       <h2>Edit</h2>
       <input type="text" id="title" aria-label="Script title">
       <textarea id="body" aria-label="Script text" style="margin-top:8px"></textarea>
       <p class="hint" id="stats"></p>
-      <p class="hint">Import a Word (.docx), text or Markdown file. Bold words in Word come through highlighted.</p>
-      <p class="hint">Put cues in square brackets, like <b>[PAUSE]</b>, and they show in red. Wrap words in *stars* to highlight them. Leave a blank line to start a new paragraph.</p>
-      <p class="hint">Start a line with <b># </b> to make a section you can jump to, like <b># Intro</b>. For more than one speaker, start lines with the name in capitals, like <b>ANNA:</b>, and each person gets a colour.</p>
+      <p class="hint tip">Import a Word (.docx), text or Markdown file. Bold words in Word come through highlighted.</p>
+      <p class="hint tip">Put cues in square brackets, like <b>[PAUSE]</b>, and they show in red. Wrap words in *stars* to highlight them. Leave a blank line to start a new paragraph.</p>
+      <p class="hint tip">Start a line with <b># </b> to make a section you can jump to, like <b># Intro</b>. For more than one speaker, start lines with the name in capitals, like <b>ANNA:</b>, and each person gets a colour.</p>
       <div class="row" style="margin-top:8px"><label class="btn" for="file">Import a file</label><input type="file" id="file" accept=".txt,.md,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden><button class="btn ghost" id="copy">Copy text</button></div>
     </div>
 
@@ -218,19 +236,19 @@ body{overflow:auto}
       <details class="more">
         <summary>Presidential setup: two glass panels and a confidence monitor</summary>
         <div class="row" style="margin-top:6px"><button class="btn" id="presGo">Open presidential setup</button></div>
-        <p class="hint">Opens a left glass, a right glass and a confidence monitor, each on its own display in Chrome and Edge, with large, narrow lines that read well on glass. Click inside each window once to make it full screen.</p>
+        <p class="hint tip">Opens a left glass, a right glass and a confidence monitor, each on its own display in Chrome and Edge, with large, narrow lines that read well on glass. Click inside each window once to make it full screen.</p>
         <div class="row outs"><button class="btn" data-out="left">Left glass</button><button class="btn" data-out="right">Right glass</button><button class="btn" data-out="conf">Confidence monitor</button></div>
         <label class="tog"><input type="checkbox" id="gfx"> Mirror the glass panels</label>
         <label class="tog"><input type="checkbox" id="gfy"> Flip the glass panels vertically</label>
         <label class="tog"><input type="checkbox" id="cbig"> Bigger text on the confidence monitor</label>
         <label class="tog"><input type="checkbox" id="ofy"> Flip the extended monitor vertically</label>
-        <p class="hint">Using one monitor split to both glass panels? Open just the left glass.</p>
+        <p class="hint tip">Using one monitor split to both glass panels? Open just the left glass.</p>
       </details>
     </details>
 
     <details class="sec" id="cvSec" open>
       <summary>Conversation assist</summary>
-      <p class="hint" style="margin-top:0">SomaPrompt listens, notices when someone asks you a question or makes a comment, and shows a suggested response on the prompter: an opening line you can say straight away, then a few key points. Press Respond to this (or A) any time for whatever was just said.</p>
+      <p class="hint tip" style="margin-top:0">SomaPrompt listens, notices when someone asks you a question or makes a comment, and shows a suggested response on the prompter: an opening line you can say straight away, then a few key points. Press Respond to this (or A) any time for whatever was just said.</p>
       <p class="msg" id="cvOff" hidden style="color:var(--ink);background:color-mix(in srgb,var(--red) 10%,transparent);border:1px solid color-mix(in srgb,var(--red) 40%,transparent);border-radius:8px;padding:10px 12px;margin:0 0 10px;font-size:14px"></p>
       <div class="row"><button class="btn red" id="cvGo">Start listening</button><button class="btn" id="cvNow" title="Keyboard: A">Respond to this</button></div>
       <label class="tog"><input type="checkbox" id="cvAuto"> Answer automatically when I hear a question</label>
@@ -253,12 +271,12 @@ body{overflow:auto}
       <div class="grp">Language</div>
       <div class="fld"><label for="cvLang">Show answers in</label><select id="cvLang"><option value="">The language of the question</option><option>English</option><option>Kiswahili</option><option>French</option><option>Spanish</option><option>Portuguese</option><option>Arabic</option><option>Amharic</option><option>Somali</option><option>Oromo</option><option>Luganda</option><option>Kinyarwanda</option><option>Hausa</option><option>Yoruba</option><option>Igbo</option><option>isiZulu</option><option>Afrikaans</option><option>German</option><option>Italian</option><option>Dutch</option><option>Polish</option><option>Turkish</option><option>Russian</option><option>Ukrainian</option><option>Hindi</option><option>Bengali</option><option>Urdu</option><option>Tamil</option><option>Indonesian</option><option>Malay</option><option>Filipino</option><option>Vietnamese</option><option>Thai</option><option>Chinese (Simplified)</option><option>Chinese (Traditional)</option><option>Japanese</option><option>Korean</option><option>Hebrew</option><option>Greek</option><option>Swedish</option></select></div>
       <label class="tog"><input type="checkbox" id="cvTr"> Translate what other people say into this language</label>
-      <p class="hint" style="margin-top:0">Set Voice follow → Language (in Prompter settings) to the language people will speak, so SomaPrompt can hear them. Questions in any language are translated and answered in the language you pick here.</p>
+      <p class="hint tip" style="margin-top:0">Set Voice follow → Language (in Prompter settings) to the language people will speak, so SomaPrompt can hear them. Questions in any language are translated and answered in the language you pick here.</p>
       <div class="fld"><label for="cvLen">Length</label><select id="cvLen"><option value="short">Short, about 20 seconds</option><option value="medium">Medium, about 45 seconds</option><option value="long">Long, about 90 seconds</option></select></div>
       <div class="fld"><label for="cvTone">Tone</label><select id="cvTone"><option value="conversational">Conversational</option><option value="professional">Professional</option><option value="simple">Simple and clear</option></select></div>
       <div class="grp">About you and your key messages</div>
       <textarea id="cvBrief" aria-label="About you and your key messages" placeholder="Who you are, what you do, and the points you want to get across. Answers draw on this and never invent facts about you."></textarea>
-      <p class="hint">SomaPrompt hears what your microphone hears. On a video call, use speakers rather than headphones so it can hear the other person. Saved on this device only.</p>
+      <p class="hint tip">SomaPrompt hears what your microphone hears. On a video call, use speakers rather than headphones so it can hear the other person. Saved on this device only.</p>
       <div class="grp" id="cvHistH" hidden>Questions so far</div>
       <div class="cvhist" id="cvHist"></div>
     </details>
@@ -272,18 +290,18 @@ body{overflow:auto}
         <button class="btn" data-k="short">Cut to 60 seconds</button>
       </div>
       <div class="row" style="margin-top:8px;flex-wrap:nowrap"><select id="trLang" aria-label="Translate the script into"><option>English</option><option>Kiswahili</option><option>French</option><option>Spanish</option><option>Portuguese</option><option>Arabic</option><option>Amharic</option><option>Somali</option><option>Oromo</option><option>Luganda</option><option>Kinyarwanda</option><option>Hausa</option><option>Yoruba</option><option>Igbo</option><option>isiZulu</option><option>Afrikaans</option><option>German</option><option>Italian</option><option>Dutch</option><option>Polish</option><option>Turkish</option><option>Russian</option><option>Ukrainian</option><option>Hindi</option><option>Bengali</option><option>Urdu</option><option>Tamil</option><option>Indonesian</option><option>Malay</option><option>Filipino</option><option>Vietnamese</option><option>Thai</option><option>Chinese (Simplified)</option><option>Chinese (Traditional)</option><option>Japanese</option><option>Korean</option><option>Hebrew</option><option>Greek</option><option>Swedish</option></select><button class="btn" id="trGo">Translate script</button></div>
-      <p class="hint" style="margin:4px 0 0">Makes a translated copy and keeps your cues, stressed words, sections and speaker names.</p>
+      <p class="hint tip" style="margin:4px 0 0">Makes a translated copy and keeps your cues, stressed words, sections and speaker names.</p>
       <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="aiAsk" placeholder="Ask for a change, or describe a script to draft" aria-label="Ask the assistant"><button class="btn" id="aiGo">Go</button></div>
       <div class="preview" id="aiOut" hidden></div>
       <div class="row" id="aiAct" hidden style="margin-top:8px"><button class="btn red" id="aiUse">Use this version</button><button class="btn ghost" id="aiDrop">Discard</button></div>
       <p class="msg" id="aiMsg" hidden></p>
     </details>
 
-    <details class="sec" open>
+    <details class="sec" id="prSec" open>
       <summary>Prompter</summary>
       <div class="ctl"><label for="speed">Speed</label><input type="range" id="speed" min="60" max="300" step="5" aria-describedby="speedH"><output id="speedO"></output></div>
       <div class="ctl"><label for="size">Text size</label><input type="range" id="size" min="24" max="140" step="2"><output id="sizeO"></output></div>
-      <p class="hint" id="speedH" style="margin:0 0 4px">Speed is your reading pace in words per minute. Most presenters read at 130 to 170. Cues add a short beat, and [PAUSE] a longer one.</p>
+      <p class="hint tip" id="speedH" style="margin:0 0 4px">Speed is your reading pace in words per minute. Most presenters read at 130 to 170. Cues add a short beat, and [PAUSE] a longer one.</p>
       <div class="row" style="flex-wrap:nowrap;margin:2px 0 6px"><label for="fit" style="font-size:14px;white-space:nowrap">Finish in</label><input type="text" id="fit" placeholder="1:30" inputmode="numeric" autocomplete="off" style="width:6em" aria-describedby="fitMsg"><button class="btn" id="fitGo">Set speed</button></div>
       <p class="hint" id="fitMsg" style="margin:0 0 6px">Type a length, like 1:30, and the speed is set so the script ends right on time.</p>
       <div class="ctl"><label for="width">Line width</label><input type="range" id="width" min="40" max="100" step="5"><output id="widthO"></output></div>
@@ -294,13 +312,13 @@ body{overflow:auto}
       <label class="tog"><input type="checkbox" id="dim"> Dim lines already read</label>
       <div class="grp">Voice follow</div>
       <div class="fld"><label for="vlang">Language</label><select id="vlang"><option value="">Same as this device</option><option value="en-US">English (United States)</option><option value="en-GB">English (United Kingdom)</option><option value="en-KE">English (Kenya)</option><option value="en-NG">English (Nigeria)</option><option value="en-ZA">English (South Africa)</option><option value="en-IN">English (India)</option><option value="en-AU">English (Australia)</option><option value="en-CA">English (Canada)</option><option value="sw-KE">Kiswahili (Kenya)</option><option value="sw-TZ">Kiswahili (Tanzania)</option><option value="am-ET">Amharic</option><option value="zu-ZA">isiZulu</option><option value="af-ZA">Afrikaans</option><option value="fr-FR">Français (France)</option><option value="fr-CA">Français (Canada)</option><option value="es-ES">Español (España)</option><option value="es-MX">Español (México)</option><option value="es-US">Español (Estados Unidos)</option><option value="pt-BR">Português (Brasil)</option><option value="pt-PT">Português (Portugal)</option><option value="de-DE">Deutsch</option><option value="it-IT">Italiano</option><option value="nl-NL">Nederlands</option><option value="pl-PL">Polski</option><option value="tr-TR">Türkçe</option><option value="ru-RU">Русский</option><option value="uk-UA">Українська</option><option value="ar-SA">العربية</option><option value="ar-EG">العربية (مصر)</option><option value="he-IL">עברית</option><option value="hi-IN">हिन्दी</option><option value="bn-IN">বাংলা</option><option value="ta-IN">தமிழ்</option><option value="id-ID">Bahasa Indonesia</option><option value="ms-MY">Bahasa Melayu</option><option value="fil-PH">Filipino</option><option value="vi-VN">Tiếng Việt</option><option value="th-TH">ไทย</option><option value="zh-CN">中文 (普通话)</option><option value="zh-TW">中文 (台灣)</option><option value="ja-JP">日本語</option><option value="ko-KR">한국어</option><option value="sv-SE">Svenska</option><option value="da-DK">Dansk</option><option value="nb-NO">Norsk</option><option value="fi-FI">Suomi</option><option value="el-GR">Ελληνικά</option><option value="cs-CZ">Čeština</option><option value="ro-RO">Română</option><option value="hu-HU">Magyar</option></select></div>
-      <p class="hint" style="margin-top:0">Pick the language you'll speak. Voice follow has no time limit. If you improvise, it waits for you, and if you skip ahead it finds your place.</p>
+      <p class="hint tip" style="margin-top:0">Pick the language you'll speak. Voice follow has no time limit. If you improvise, it waits for you, and if you skip ahead it finds your place.</p>
       <div class="grp">Readability</div>
       <div class="fld"><label for="font">Font</label><select id="font"><option value="atk">Atkinson Hyperlegible</option><option value="lexend">Lexend</option><option value="inter">Inter</option><option value="serif">Literata (serif)</option></select></div>
       <div class="fld"><label for="theme">Colours</label><select id="theme"><option value="white">White on black</option><option value="yellow">Yellow on black</option><option value="paper">Black on white</option></select></div>
       <div class="ctl"><label for="lh">Line spacing</label><input type="range" id="lh" min="1.1" max="1.9" step="0.05"><output id="lhO"></output></div>
       <label class="tog"><input type="checkbox" id="bionic"> Bionic reading: bold the start of each word</label>
-      <p class="hint">Display settings stay on this device, so each rig keeps its own.</p>
+      <p class="hint tip">Display settings stay on this device, so each rig keeps its own.</p>
     </details>
 
     <details class="sec" id="recSec" open>
@@ -317,7 +335,7 @@ body{overflow:auto}
         <label class="tog"><input type="checkbox" id="withPlay" checked> Start recording when I press Play</label>
         <div class="fld"><label for="camView">Camera view</label><select id="camView"><option value="top">Top centre, over the text</option><option value="full">Behind the text</option><option value="corner">Top corner</option><option value="off">Hidden</option></select></div>
         <div class="ctl" id="scrimRow"><label for="scrim">Text backdrop</label><input type="range" id="scrim" min="0" max="85" step="5"><output id="scrimO"></output></div>
-        <p class="hint" id="camTip">With the camera behind the text, set the reading line near the top so your eyes stay close to the lens. A stronger backdrop makes the words easier to read.</p>
+        <p class="hint tip" id="camTip">With the camera behind the text, set the reading line near the top so your eyes stay close to the lens. A stronger backdrop makes the words easier to read.</p>
         <label class="tog" id="upL" hidden><input type="checkbox" id="upload" checked> Upload each take to my takes library</label>
         <label class="tog" id="toFileL" hidden><input type="checkbox" id="toFile"> Save straight to a file while recording (best for long takes)</label>
         <p class="hint" id="camInfo"></p>
@@ -329,14 +347,14 @@ body{overflow:auto}
       <summary>Phone remote</summary>
       <div id="remOn" hidden>
         <div class="row"><span class="code" id="code">----</span><button class="btn ghost" id="newCode">New code</button></div>
-        <p class="hint">On your phone, open this site and sign in to the same account. Tap <b>Use as remote</b> and enter this code.</p>
+        <p class="hint tip">On your phone, open this site and sign in to the same account. Tap <b>Use as remote</b> and enter this code.</p>
         <p class="hint" id="remCount">No remote connected.</p>
       </div>
       <p class="hint" id="remOff">Sign in to pair your phone as a remote.</p>
       <div class="row" style="margin-top:8px"><a class="btn" href="#remote">Use as remote</a></div>
     </details>
 
-    <details class="sec">
+    <details class="sec" id="keySec" open>
       <summary>Keyboard and clicker</summary>
       <div class="keys">
         <kbd>Space</kbd><span>Play or pause</span>
@@ -351,9 +369,10 @@ body{overflow:auto}
         <kbd>F</kbd><span>Prompter only</span>
         <kbd>O</kbd><span>Show on the extended monitor</span>
       </div>
-      <p class="hint">Most presentation clickers send ← → or Page Up and Page Down, so they move one paragraph at a time. Drag or scroll the screen to scrub.</p>
+      <p class="hint tip">Most presentation clickers send ← → or Page Up and Page Down, so they move one paragraph at a time. Drag or scroll the screen to scrub.</p>
     </details>
-    <p class="note" id="foot">The two starter scripts are examples you can edit or delete.</p>
+    <p class="note tip" id="foot">The two starter scripts are examples you can edit or delete.</p>
+  </div>
   </aside>
 
   <main class="stage" id="stage">
@@ -859,7 +878,7 @@ function cvToggle(){
   if(voiceOn){stopVoice()}
   cvWant=true;window.cueSpeechLang=st.set.vlang||'';
   if(vid.has())vid.start().catch(()=>{});
-  $('cvSec').open=true;
+  showTab('cvSec');
   dict.start().catch(e=>{cvWant=false;cvMsg(e?.code==='not_granted'?'Microphone access was declined, so SomaPrompt cannot listen. You can still type questions.':'Could not start listening. Try again.')});
 }
 function cvExit(){if(st.cur==='__convo'&&cvPrev){st.cur=cvPrev;cvPrev=null;renderAll()}}
@@ -882,7 +901,7 @@ function initConvo(){
     $('cvOff').hidden=false;$('cvOff').textContent='Checking…';
     cvOffReason().then(r=>{$('cvOff').textContent=r.t;if(r.signin){const b=document.createElement('button');b.className='btn red';b.style.cssText='display:flex;margin-top:8px';b.textContent='Sign in';b.onclick=()=>{try{localStorage.removeItem('cue-local')}catch(e){}location.reload()};$('cvOff').appendChild(b)}});
     vid.ui();    for(const id of ['cvGo','cvNow','cvAskGo','vidLearn'])$(id).disabled=true;
-    $('cvBtn').onclick=()=>{$('cvSec').open=true;$('cvSec').scrollIntoView({block:'start',behavior:'smooth'})};
+    $('cvBtn').onclick=()=>showTab('cvSec');
     return;
   }
   if(!dict){$('cvGo').hidden=true;$('cvNow').hidden=true;$('cvLive').textContent='Listening needs Chrome or Edge here. You can still type questions below.'}
@@ -1506,6 +1525,47 @@ function boot(data){
 }
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??null);
 }
+</script>
+<script>
+/* Side buttons: one panel at a time, explanations behind "Tips". */
+(function(){
+  const I={
+    list:'<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+    pen:'<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.5 7.5l3 3"/>',
+    mon:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+    chat:'<path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    star:'<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 16v4M17 18h4"/>',
+    sl:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    cam:'<rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3"/>',
+    ph:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+    kb:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+    user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-6.5 8-6.5s7 2 8 6.5"/>',
+    q:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01"/>'
+  };
+  const T=[['scrSec','Scripts','list'],['edSec','Edit','pen'],['prSec','Prompter','sl'],['cvSec','Assist','chat'],['aiSec','AI writer','star'],['recSec','Record','cam'],['extSec','Screens','mon'],['remSec','Remote','ph'],['keySec','Keys','kb'],['acctSec','Account','user']];
+  const rail=document.getElementById('rail'),panes=document.getElementById('panes');if(!rail||!panes)return;
+  const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
+  let cur=ls('cue-tab')||'scrSec';
+  const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+  function draw(){
+    const avail=T.filter(([id])=>{const e=document.getElementById(id);return e&&!e.hidden});
+    if(!avail.some(t=>t[0]===cur))cur=avail[0]?.[0];
+    const sig=avail.map(t=>t[0]).join()+'|'+cur;if(rail.dataset.sig===sig)return;rail.dataset.sig=sig;
+    rail.innerHTML=avail.map(([id,l,k])=>`<button type="button" data-tab="${id}" title="${l}" aria-current="${id===cur}">${svg(k)}<span>${l}</span>${id==='cvSec'?'<i class="dot" id="cvDot" hidden></i>':''}</button>`).join('')+`<span class="sp"></span><button type="button" id="tipsBtn" title="Show or hide explanations" aria-pressed="${document.body.classList.contains('tips')}">${svg('q')}<span>Tips</span></button>`;
+    for(const id of T.map(t=>t[0])){const e=document.getElementById(id);if(e){e.classList.toggle('on',id===cur);if(e.tagName==='DETAILS')e.open=true}}
+    dot();
+  }
+  window.showTab=function(id){cur=id;ls('cue-tab',id);rail.dataset.sig='';draw();panes.scrollTop=0;if(innerWidth<=760)try{rail.scrollIntoView({block:'start'})}catch(e){}};
+  rail.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.id==='tipsBtn'){const on=document.body.classList.toggle('tips');ls('cue-tips',on?'1':'0');b.setAttribute('aria-pressed',on);return}
+    showTab(b.dataset.tab)});
+  panes.addEventListener('click',e=>{const s=e.target.closest('.panes>details.sec>summary');if(s)e.preventDefault()});
+  function dot(){const d=document.getElementById('cvDot'),b=document.getElementById('cvBtn');if(d)d.hidden=!(b&&/Listening/.test(b.textContent))}
+  if(ls('cue-tips')==='1')document.body.classList.add('tips');
+  let q=0;new MutationObserver(()=>{if(!q){q=requestAnimationFrame(()=>{q=0;draw()})}}).observe(panes,{childList:true,attributes:true,subtree:true,attributeFilter:['hidden']});
+  const cb=document.getElementById('cvBtn');if(cb)new MutationObserver(dot).observe(cb,{childList:true,characterData:true,subtree:true});
+  draw();
+})();
 </script>
 </body>
 </html>
