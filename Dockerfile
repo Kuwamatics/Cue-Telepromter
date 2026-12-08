@@ -3,7 +3,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=8080 CUE_DATA=/data
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
-COPY server.js backup.js knowledge.js ./
+COPY server.js backup.js knowledge.js research.js ./
 COPY public ./public
 COPY tools ./tools
 RUN mkdir -p /data && chown node:node /data

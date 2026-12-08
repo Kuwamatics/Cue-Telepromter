@@ -88,7 +88,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
     return { ...out(q.get.get(id, u.id)), failed: got.failed };
   }
 
-  function addText(u, title, text, kind, topic = '') {
+  function addText(u, title, text, kind, topic = '', source = '') {
     text = String(text || '').replace(/\r\n?/g, '\n').trim();
     title = String(title || '').trim().slice(0, 160) || text.split('\n')[0].slice(0, 60) || 'Notes';
     if (text.length < 2) throw httpErr(400, 'Add some text first.');
@@ -96,7 +96,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
     const msg = room(u, text.length); if (msg) throw httpErr(413, msg);
     const id = rid(12), now = Date.now();
     db.exec('BEGIN');
-    try { q.ins.run(id, u.id, kind === 'file' ? 'file' : 'note', title, '', 0, 1, 0, now, now, topic); const chars = store(id, [{ title, url: '', text, owner: u.id }]); q.upd.run(title, 1, chars, now, id); db.exec('COMMIT'); }
+    try { q.ins.run(id, u.id, ['file', 'paper'].includes(kind) ? kind : 'note', title, /^https?:\/\//.test(source) ? String(source).slice(0, 500) : '', 0, 1, 0, now, now, topic); const chars = store(id, [{ title, url: /^https?:\/\//.test(source) ? String(source).slice(0, 500) : '', text, owner: u.id }]); q.upd.run(title, 1, chars, now, id); db.exec('COMMIT'); }
     catch (e) { db.exec('ROLLBACK'); throw e; }
     return out(q.get.get(id, u.id));
   }
@@ -148,7 +148,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kchunks USING fts5(text, title, url UNINDEXED
         if (text.length < 20) return send(res, 422, { error: 'No text could be read from that PDF. It may be a scan; save it as text or Word first.' });
         return send(res, 200, addText(u, url.searchParams.get('title') || 'PDF', text.slice(0, MAX_CHARS_SOURCE), 'file', topicOf(u, url.searchParams.get('topic'))));
       }
-      if (p === '/api/knowledge/text' && req.method === 'POST') { const b = await readJson(req, 2 << 20); return send(res, 200, addText(u, b.title, b.text, b.kind, topicOf(u, b.topic))); }
+      if (p === '/api/knowledge/text' && req.method === 'POST') { const b = await readJson(req, 2 << 20); return send(res, 200, addText(u, b.title, b.text, b.kind, topicOf(u, b.topic), b.source)); }
       if (p === '/api/knowledge/search' && req.method === 'POST') {
         if (!allow('ks:' + u.id, 1200, 3600e3)) return send(res, 429, { error: 'rate_limited' });
         const b = await readJson(req);

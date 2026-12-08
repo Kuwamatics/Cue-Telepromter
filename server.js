@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { WebSocketServer } from 'ws';
 import { openBackup } from './backup.js';
 import { knowledge } from './knowledge.js';
+import { research } from './research.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(DIR, 'public');
@@ -299,6 +300,7 @@ async function api(req, res, url) {
   if (p === '/api/ai' && req.method === 'POST') return aiProxy(req, res, u);
 
   if (p.startsWith('/api/takes')) return takesApi(req, res, url, u);
+  if (p === '/api/research' || p.startsWith('/api/research/')) return researchApi(req, res, url, u, { send, readJson, allow });
   if (p === '/api/knowledge' || p.startsWith('/api/knowledge/')) return knowledgeApi(req, res, url, u, { send, readJson, allow });
 
   return send(res, 404, { error: 'Not found.' });
@@ -308,6 +310,7 @@ async function api(req, res, url) {
 const MIME_OK = /^(video|audio)\/(mp4|webm|ogg|x-matroska)(;[\w=.,\s-]*)?$/;
 const takeFile = (id) => path.join(TAKES_DIR, id + '.bin');
 const knowledgeApi = knowledge(db, rid);
+const researchApi = research();
 // Recordings live on the server's own disk. Where that disk is wiped on restart, drop the list
 // entries whose files are gone, so the takes library never shows recordings that can't play.
 if (backup) for (const t of db.prepare('SELECT id FROM takes').all()) if (!fs.existsSync(takeFile(t.id))) db.prepare('DELETE FROM takes WHERE id = ?').run(t.id);

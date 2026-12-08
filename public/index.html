@@ -45,8 +45,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .kni{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .kni .t{flex:1;min-width:0}.kni b{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}.kni small{display:block;color:var(--mute);font-size:12.5px;overflow-wrap:anywhere}
 .kni select{min-height:32px;font-size:13px;padding:2px 6px;max-width:9.5em;margin-top:4px}
+.rsi p{margin:4px 0 0;font-size:13px;color:var(--mute)}.rsi a{color:inherit}
 .kni .btn{min-height:32px;padding:4px 10px;font-size:13px}
 .knhits{display:flex;flex-direction:column;gap:6px;margin-top:6px}.knhits div{font-size:13px;border-left:3px solid var(--red);padding:2px 0 2px 8px;white-space:pre-wrap;max-height:9em;overflow:auto}.knhits small{display:block;color:var(--mute)}
+.tog>input{flex:none}
 .tip{display:none}.tips .tip{display:block}.tips .tip[hidden]{display:none}
 .brand{display:flex;align-items:center;gap:10px;padding:18px 18px 10px}
 .brand h1{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.05}
@@ -310,6 +312,16 @@ body{overflow:auto}
         <div class="grp">Ready-made pack</div>
         <div class="row"><button class="btn" id="knPack">Add mental health evidence pack</button></div>
         <p class="hint tip">Adds trusted sources to the topic you have picked: the WHO mhGAP Intervention Guide, WHO fact sheets, NICE guideline recommendations for common conditions, and NIMH pages on medications and psychotherapies. Takes a few minutes. Check them yourself before relying on them in practice.</p>
+        <div class="grp">Search published research</div>
+        <div class="row" style="flex-wrap:nowrap"><input type="text" id="rsQ" placeholder="Like: ketamine for treatment-resistant depression" aria-label="Search published research"><button class="btn red" id="rsGo">Search</button></div>
+        <div class="row" style="margin-top:6px;gap:6px">
+          <select id="rsJournal" aria-label="Journal" style="flex:1 1 9em"><option value="">Any journal (all of PubMed)</option><option value="nejm">New England Journal of Medicine</option><option value="lancet">The Lancet</option><option value="jama">JAMA</option><option value="bmj">BMJ</option><option value="lancetpsy">The Lancet Psychiatry</option><option value="jamapsy">JAMA Psychiatry</option><option value="worldpsy">World Psychiatry</option><option value="ajp">American Journal of Psychiatry</option><option value="cochrane">Cochrane reviews</option><option value="plosmed">PLOS Medicine</option></select>
+          <select id="rsType" aria-label="Kind of study" style="flex:1 1 9em"><option value="best">Best evidence: reviews, guidelines, trials</option><option value="reviews">Systematic reviews and meta-analyses</option><option value="trials">Randomised trials</option><option value="guidelines">Guidelines</option><option value="any">Any study</option></select>
+          <select id="rsYears" aria-label="Published in" style="flex:1 1 6em"><option value="5">Last 5 years</option><option value="10" selected>Last 10 years</option><option value="0">Any year</option></select>
+        </div>
+        <p class="hint tip">Searches Europe PMC, which covers all of PubMed: NEJM, The Lancet, JAMA, BMJ, Cochrane and thousands more journals. Add the studies you trust; SomaPrompt reads their abstracts.</p>
+        <div id="rsList" class="knlist" style="margin-top:6px"></div>
+        <label class="tog"><input type="checkbox" id="rsLive"> Also look up published research live when answering, for topics with evidence-based answers on (adds a second or two)</label>
         <div class="grp">Add a website</div>
         <div class="row" style="flex-wrap:nowrap"><input type="text" inputmode="url" id="knUrl" placeholder="https://ponyacarehealth.com" aria-label="Website address" autocomplete="off"><button class="btn red" id="knWeb">Add</button></div>
         <label class="tog"><input type="checkbox" id="knCrawl" checked> Also read the other pages on this site (up to 25)</label>
@@ -483,7 +495,7 @@ const sample=[
  {id:'s1',scope:'me',title:'Quarterly update, opening',body:"Good morning, everyone, and thank you for joining.\n\nThis quarter we set out to do three things: ship the new onboarding, cut support wait times in half, and open our first office in Nairobi. [PAUSE]\n\nI'm glad to say we did *all three*.\n\nOnboarding went live in September. Since then, new teams reach their first finished project in two days instead of five.\n\nSupport wait times fell from eleven minutes to four. That is the work of a team that grew by only two people. [LOOK AT CAMERA]\n\nAnd last month we opened the doors in Nairobi, with fourteen colleagues who are already serving customers across East Africa.\n\nIn the next twenty minutes I'll walk you through what worked, what didn't, and where we go next. [CLICK, SLIDE 2]\n\nLet's start with the numbers."},
  {id:'s2',scope:'me',title:'Product video intro',body:"Meet SomaPrompt. [SMILE]\n\nA teleprompter that lives in your browser.\n\nPaste your script, press play, and look straight into the lens while your words roll past at exactly your pace.\n\nMirror it for glass rigs. Drive it from your phone. *No installs.*\n\n[PAUSE]\n\nJust you, your message, and the camera."}
 ];
-const defSet={evidence:false,topic:'',knUse:true,cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
+const defSet={rsLive:false,evidence:false,topic:'',knUse:true,cvLang:'',cvTr:false,trLang:'Kiswahili',vidOnly:true,vidSens:'1',cvCom:false,cvAuto:true,cvLen:'medium',cvTone:'conversational',vlang:'',font:'atk',theme:'white',lh:1.35,bionic:false,cam:'top',scrim:45,otop:true,gfx:true,gfy:false,cbig:true,ofx:false,ofy:false,wpm:150,size:64,width:80,guide:35,cd:3,fx:false,fy:false,dim:true};
 let st;
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -947,7 +959,7 @@ const kn=(()=>{
     const total=shown.reduce((a,i)=>a+i.chars,0);
     $('knTotal').textContent=shown.length?`${shown.length} source${shown.length>1?'s':''} · ${n(total)} characters`:'';
     const mv=i=>topics.length?`<select data-a="mv" aria-label="Move ${esc(i.title)} to another topic"><option value="">General</option>${topics.map(x=>`<option value="${x.id}"${x.id===i.topic?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'';
-    $('knList').innerHTML=shown.length?shown.map(i=>`<div class="kni" data-id="${i.id}"><div class="t"><b>${esc(i.title)}</b><small>${i.kind==='web'?esc(i.source.replace(/^https?:\/\//,'').replace(/\/$/,''))+' · '+i.pages+' page'+(i.pages>1?'s':''):i.kind==='file'?'File':'Notes'} · ${n(i.chars)} characters · ${new Date(i.updated).toLocaleDateString()}</small>${mv(i)}</div>${i.kind==='web'?'<button class="btn ghost" data-a="ref" title="Read the website again for any changes">Refresh</button>':''}<button class="btn ghost" data-a="del" aria-label="Delete ${esc(i.title)}">Delete</button></div>`).join(''):`<p class="hint" style="margin:0">Nothing ${t?'in '+esc(tName(t))+' ':''}yet. Add a website, or paste some notes.</p>`;
+    $('knList').innerHTML=shown.length?shown.map(i=>`<div class="kni" data-id="${i.id}"><div class="t"><b>${esc(i.title)}</b><small>${i.kind==='web'?esc(i.source.replace(/^https?:\/\//,'').replace(/\/$/,''))+' · '+i.pages+' page'+(i.pages>1?'s':''):i.kind==='file'?'File':i.kind==='paper'?'Published study':'Notes'} · ${n(i.chars)} characters · ${new Date(i.updated).toLocaleDateString()}</small>${mv(i)}</div>${i.kind==='web'?'<button class="btn ghost" data-a="ref" title="Read the website again for any changes">Refresh</button>':''}<button class="btn ghost" data-a="del" aria-label="Delete ${esc(i.title)}">Delete</button></div>`).join(''):`<p class="hint" style="margin:0">Nothing ${t?'in '+esc(tName(t))+' ':''}yet. Add a website, or paste some notes.</p>`;
   }
   function off(t){$('knOff').hidden=false;$('knOff').textContent=t;$('knOn').hidden=true;ready=false}
   async function load(){
@@ -968,11 +980,14 @@ const kn=(()=>{
     if(SRV&&!ready&&st.set.knUse!==false)await load();
     if(!SRV||!ready||!st.set.knUse)return {ref:'',org:null};
     const t=curT(),org=topics.find(x=>x.id===t)||null;
-    if(!items.some(i=>!i.topic||i.topic===t||!t))return {ref:'',org};
+    const live=st.set.rsLive&&evid()?Promise.race([call('/api/research/brief',{q:String(text||'').slice(0,600)}).catch(()=>null),new Promise(res=>setTimeout(()=>res(null),4000))]):Promise.resolve(null);
+    const fmtR=r=>r?.passages?.length?r.passages.map((p,i)=>`[R${i+1}] Published research. ${p.source} (${p.url})\n${p.text}`).join('\n\n'):'';
+    if(!items.some(i=>!i.topic||i.topic===t||!t))return {ref:fmtR(await live),org};
     try{
-      const r=await Promise.race([call('/api/knowledge/search',{q:String(text||'').slice(0,4000),topic:t||'*'}),new Promise(res=>setTimeout(()=>res(null),3000))]);
-      if(!r?.passages?.length)return {ref:'',org};
-      return {org,ref:r.passages.map((p,i)=>`[${i+1}] ${p.source}${p.title&&p.title!==p.source?' – '+p.title:''}${p.url?' ('+p.url+')':''}\n${p.text}`).join('\n\n')};
+      const [r,rs]=await Promise.all([Promise.race([call('/api/knowledge/search',{q:String(text||'').slice(0,4000),topic:t||'*'}),new Promise(res=>setTimeout(()=>res(null),3000))]),live]);
+      const extra=fmtR(rs);
+      if(!r?.passages?.length)return {ref:extra,org};
+      return {org,ref:[r.passages.map((p,i)=>`[${i+1}] ${p.source}${p.title&&p.title!==p.source?' – '+p.title:''}${p.url?' ('+p.url+')':''}\n${p.text}`).join('\n\n'),extra].filter(Boolean).join('\n\n')};
     }catch(e){return {ref:'',org}}
   }
   function init(){
@@ -1020,6 +1035,25 @@ const kn=(()=>{
     $('knTopic').onchange=e=>setTopic(e.target.value);
     $('knEvid').onchange=e=>setEvid(e.target.checked);
     $('knPack').onclick=addPack;
+    $('rsLive').checked=!!st.set.rsLive;$('rsLive').onchange=e=>{st.set.rsLive=e.target.checked;saveSet()};
+    let rsItems=[];
+    const rsRender=()=>{$('rsList').innerHTML=rsItems.length?rsItems.map((p,i)=>{const have=items.some(x=>x.source===p.url);return `<div class="kni rsi" data-i="${i}"><div class="t"><b><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></b><small>${esc(p.journal)}${p.year?' · '+esc(p.year):''}${p.types.length?' · '+esc(p.types.join(', ')):''}${p.cited?' · cited '+p.cited:''}${p.oa?' · open access':''}</small><p>${esc(p.abstract.slice(0,220))}${p.abstract.length>220?'…':''}</p></div><button class="btn ${have?'ghost':''}" data-a="rsAdd" ${have?'disabled':''}>${have?'Added':'Add'}</button></div>`}).join('')+(rsItems.some(p=>!items.some(x=>x.source===p.url))?'<div class="row"><button class="btn ghost" data-a="rsAll">Add all of these</button></div>':''):''};
+    const rsAdd=async p=>{if(items.some(x=>x.source===p.url))return;
+      const text=`${p.title}\n${p.journal}${p.year?' ('+p.year+')':''}${p.types.length?'. '+p.types.join(', '):''}. ${p.authors}\n\n${p.abstract}`;
+      const r=await call('/api/knowledge/text',{title:`${p.journal}${p.year?' '+p.year:''}: ${p.title}`.slice(0,160),text,kind:'paper',source:p.url,topic:curT()});items.unshift(r);render()};
+    const rsSearch=async()=>{
+      const v=$('rsQ').value.trim();if(!v){$('rsQ').focus();return}
+      hold('rsGo',true,'Searching…');$('rsList').innerHTML='';msg('');
+      try{const r=await call(`/api/research?q=${encodeURIComponent(v)}&journal=${$('rsJournal').value}&type=${$('rsType').value}&years=${$('rsYears').value}`);rsItems=r.items;rsRender();
+        msg(r.items.length?`${r.total.toLocaleString()} studies found; showing the ${r.items.length} most relevant.`:'No studies found. Try fewer words, any journal, or any year.')}
+      catch(e){msg(e.message)}finally{hold('rsGo',false)}
+    };
+    $('rsGo').onclick=rsSearch;$('rsQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();rsSearch()}});
+    $('rsList').addEventListener('click',async e=>{
+      const b=e.target.closest('[data-a]');if(!b)return;
+      if(b.dataset.a==='rsAdd'){const p=rsItems[+b.closest('.rsi').dataset.i];b.disabled=true;b.textContent='Adding…';try{await rsAdd(p);msg(`Added “${p.title}”${curT()?' to '+tName(curT()):''}.`)}catch(err){msg(err.message)}rsRender()}
+      if(b.dataset.a==='rsAll'){b.disabled=true;let n=0;for(const p of rsItems){try{if(!items.some(x=>x.source===p.url)){await rsAdd(p);n++}}catch(err){}}rsRender();msg(`Added ${n} studies${curT()?' to '+tName(curT()):''}.`)}
+    });
     $('cvTopic').onchange=e=>setTopic(e.target.value);
     $('knTopicNew').onclick=async()=>{
       const name=(prompt('Name of the company, organisation or subject:')||'').trim();if(!name)return;
@@ -1047,7 +1081,7 @@ const kn=(()=>{
     $('knTry').onclick=tryIt;$('knQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tryIt()}});
     load();
   }
-  return {init,lookup,load,evidence:()=>SRV&&ready&&st.set.knUse!==false&&evid(),org:()=>topics.find(x=>x.id===curT())?.name||'',has:()=>SRV&&st.set.knUse!==false&&(!ready||items.length>0||!!curT())};
+  return {init,lookup,load,evidence:()=>SRV&&ready&&st.set.knUse!==false&&evid(),has2:()=>SRV&&!!st.set.rsLive,org:()=>topics.find(x=>x.id===curT())?.name||'',has:()=>SRV&&st.set.knUse!==false&&(!ready||items.length>0||!!curT())};
 })();
 async function initAI(){try{ask=await window.claude?.use?.('sample')}catch(e){}if(ask)$('aiSec').hidden=false}
 
@@ -1111,7 +1145,7 @@ function cvShow(q,a){
   else{const ed=document.activeElement===$('body');if(!ed)$('body').value=t.body}
   renderText();
 }
-const EVIDENCE_RULES=`Evidence-based practice: this is health information. Follow current clinical guidelines and the reference material (for example WHO mhGAP, NICE, NIMH), and prefer them over anything else. When stating a treatment or medication recommendation, name its source briefly, for example "NICE recommends…" or "WHO guidance says…". Say plainly when evidence is limited, mixed or still emerging, and do not present opinion as evidence. Give general information, not a diagnosis or a personal treatment plan: never give a personal dose, and never tell someone to start, stop or change a medicine; say to discuss it with their doctor, psychiatrist or pharmacist. Use respectful, person-first, non-stigmatising language. If anyone may be at risk of harm, say where to get help right now.`;
+const EVIDENCE_RULES=`Evidence-based practice: this is health information. Follow current clinical guidelines and the reference material (for example WHO mhGAP, NICE, NIMH), and prefer them over anything else. When stating a treatment or medication recommendation, name its source briefly, for example "NICE recommends…" or "WHO guidance says…". When using published research, prefer systematic reviews, meta-analyses and guidelines over single studies, and cite it briefly by journal and year, for example "a 2023 trial in the New England Journal of Medicine found…". Say plainly when evidence is limited, mixed or still emerging, and do not present opinion as evidence. Give general information, not a diagnosis or a personal treatment plan: never give a personal dose, and never tell someone to start, stop or change a medicine; say to discuss it with their doctor, psychiatrist or pharmacist. Use respectful, person-first, non-stigmatising language. If anyone may be at risk of harm, say where to get help right now.`;
 async function cvAnswer(q,kind){
   if(!ask){cvMsg('The answer assistant is not available here.');return}
   if(!q){const heard=cvBuf||cvLines.slice(-2).map(l=>l.t).join(' ');q=looksLikeQ(qExtract(heard))||Q_ANY.test(heard)?qExtract(heard):heard.split(/\s+/).slice(-60).join(' ')}
